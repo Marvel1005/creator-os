@@ -1,0 +1,34 @@
+# CreatorOS — Roadmap
+
+## Phase 1 — Core foundation ✅ (in progress)
+- Project structure, Docker Compose, PostgreSQL, Redis, FastAPI, Next.js, SQLAlchemy, Alembic, health checks, basic auth, workspace CRUD, niche CRUD, error handling, initial tests.
+
+## Phase 2 — AI foundation
+- LLM provider abstraction, Ollama, optional Gemini, LangGraph orchestration, agent run tracking, structured outputs, cost tracking.
+
+## Phase 3 — Discovery and research
+- Topic discovery, research sources/reports, fact extraction, idea scoring.
+
+## Phase 4 — Content studio
+- Script generation/editing/versioning, storyboard, captions, platform formatting.
+
+## Phase 5 — Media generation
+- Video/image/voice provider interfaces, mock providers, real adapters pending credentials.
+
+## Phase 6 — Video production
+- FFmpeg rendering, subtitles, overlays, presets.
+
+## Phase 7 — Copyright and quality
+- Asset registry, rights checks, quality reports.
+
+## Phase 8 — Approval centre
+- Version-specific approvals, rejection workflows.
+
+## Phase 9 — Social publishing
+- YouTube/Instagram OAuth + upload/schedule.
+
+## Phase 10 — Engagement and analytics
+- Comments, replies, metrics, strategy.
+
+## Phase 11 — Hardening and release
+- Security review, backups, monitoring, docs, release checklist.

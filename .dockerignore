@@ -1,0 +1,35 @@
+# Version control
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.pytest_cache/
+htmlcov/
+
+# Node
+node_modules/
+.next/
+out/
+build/
+
+# Storage / generated media
+storage/
+tmp/
+*.log
+
+# Docs / misc
+README.md
+docs/
+LICENSE
+Dockerfile
+.dockerignore
+docker-compose.yml
