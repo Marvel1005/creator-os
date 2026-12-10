@@ -4,11 +4,17 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
 
-from app.ai.exceptions import AIError, InvalidInputError
+from app.ai.exceptions import (
+    AIError,
+    InvalidInputError,
+    ProviderRateLimitError,
+    ProviderUnavailableError,
+)
 from app.ai.graphs.idea_graph import build_idea_graph
 from app.ai.providers.base import sanitize_error
 from app.ai.schemas.agent_output import AgentResult, IdeaGenerationRequest
 from app.ai.services import llm_service
+from app.ai.services.usage_service import daily_run_count
 from app.ai.utils.cost import estimate_cost
 from app.config import settings
 from app.errors import NotFoundError
@@ -16,6 +22,7 @@ from app.models.user import Niche, Workspace
 from app.repositories import agent_run_repository as runs
 
 MAX_ATTEMPTS = 2
+_FALLBACK_ERROR_CODES = {"PROVIDER_RATE_LIMITED", "PROVIDER_UNAVAILABLE", "PROVIDER_TIMEOUT"}
 
 
 def _to_result(run) -> AgentResult:
@@ -71,58 +78,110 @@ def _idempotency_key(request: IdeaGenerationRequest, user_id: str, attempt: int)
 
 
 def _model_for(provider_name: str, request_model: str | None, cfg) -> str:
-    if provider_name == "gemini":
-        return request_model or cfg.gemini_model
-    if provider_name == "ollama":
-        return request_model or cfg.ollama_model
-    return request_model or "mock-model"
+    name = (provider_name or "").lower()
+    if request_model:
+        return request_model
+    if name == "gemini":
+        return cfg.gemini_model
+    if name == "ollama":
+        return cfg.ollama_model
+    if name == "groq":
+        return cfg.groq_model
+    if name == "openrouter":
+        return cfg.openrouter_model
+    if name == "cerebras":
+        return cfg.cerebras_model
+    if name == "openai_compat":
+        return cfg.openai_compat_model or "openai-compat"
+    return "mock-model"
+
+
+def _enforce_daily_free_limit(db: Session, workspace_id: str, provider_name: str, cfg) -> None:
+    if (provider_name or "").lower() == "mock":
+        return
+    limit = int(getattr(cfg, "free_tier_daily_run_limit", 0) or 0)
+    if limit > 0 and daily_run_count(db, workspace_id) >= limit:
+        raise ProviderRateLimitError(
+            f"Daily run limit ({limit}) reached for this workspace"
+        )
+
+
+def _candidate_providers(request, provider_factory, cfg) -> list:
+    primary = provider_factory(request.provider, request.model)
+    candidates = [primary]
+    for name in cfg.fallback_provider_list():
+        if name == primary.name:
+            continue
+        try:
+            fb = provider_factory(name, None)
+        except ProviderUnavailableError:
+            continue
+        if not fb.capabilities.paid and fb.is_enabled():
+            candidates.append(fb)
+    return candidates
 
 
 def _run_graph(db: Session, run, request, provider_factory, cfg) -> AgentResult:
     try:
-        provider = provider_factory(request.provider, request.model)
+        candidates = _candidate_providers(request, provider_factory, cfg)
+        last_state: dict = {}
 
-        def generate(messages, model_config):
-            input_chars = sum(len(m.content) for m in messages)
-            estimated = estimate_cost(provider.name, provider.model, input_chars, cfg=cfg)
-            return llm_service.generate(
-                db,
-                provider,
-                messages,
-                model_config,
-                run_id=run.id,
-                estimated_cost=estimated,
-                cfg=cfg,
+        for index, provider in enumerate(candidates):
+            last_state = {}
+
+            def generate(messages, model_config, _provider=provider):
+                input_chars = sum(len(m.content) for m in messages)
+                estimated = estimate_cost(_provider.name, _provider.model, input_chars, cfg=cfg)
+                return llm_service.generate(
+                    db,
+                    _provider,
+                    messages,
+                    model_config,
+                    run_id=run.id,
+                    estimated_cost=estimated,
+                    cfg=cfg,
+                    workspace_id=run.workspace_id,
+                )
+
+            def persist_cb(state: dict) -> None:
+                last_state.update(state)
+
+            graph = build_idea_graph(
+                generate=generate,
+                persist_cb=persist_cb,
+                max_corrections=cfg.llm_max_correction_attempts,
+                max_prompt_chars=cfg.llm_max_prompt_chars,
             )
+            graph.invoke({"request": request.model_dump(), "correction_attempts": 0, "status": "running"})
 
-        def persist_cb(state: dict) -> None:
-            usage = state.get("usage") or {}
-            duration = int(state.get("duration_ms") or 0)
-            if state.get("error_code") or state.get("needs_correction"):
-                runs.finish_failure(
-                    db,
-                    run,
-                    error_code=str(state.get("error_code") or "STRUCTURED_OUTPUT_ERROR"),
-                    error_message=str(state.get("error_message") or "Invalid output"),
-                    usage=usage,
-                    duration_ms=duration,
-                )
-            else:
-                runs.finish_success(
-                    db,
-                    run,
-                    output=state.get("output") or {},
-                    usage=usage,
-                    duration_ms=duration,
-                )
+            error_code = last_state.get("error_code")
+            has_more = index < len(candidates) - 1
+            if error_code in _FALLBACK_ERROR_CODES and has_more:
+                continue
 
-        graph = build_idea_graph(
-            generate=generate,
-            persist_cb=persist_cb,
-            max_corrections=cfg.llm_max_correction_attempts,
-            max_prompt_chars=cfg.llm_max_prompt_chars,
-        )
-        graph.invoke({"request": request.model_dump(), "correction_attempts": 0, "status": "running"})
+            run.provider = provider.name
+            run.model = provider.model
+            break
+
+        usage = last_state.get("usage") or {}
+        duration = int(last_state.get("duration_ms") or 0)
+        if last_state.get("error_code") or last_state.get("needs_correction"):
+            runs.finish_failure(
+                db,
+                run,
+                error_code=str(last_state.get("error_code") or "STRUCTURED_OUTPUT_ERROR"),
+                error_message=str(last_state.get("error_message") or "Invalid output"),
+                usage=usage,
+                duration_ms=duration,
+            )
+        else:
+            runs.finish_success(
+                db,
+                run,
+                output=last_state.get("output") or {},
+                usage=usage,
+                duration_ms=duration,
+            )
         db.refresh(run)
         return _to_result(run)
     except AIError as exc:
@@ -162,6 +221,7 @@ def create_queued_run(
     if existing is not None:
         return _to_result(existing)
     provider_name = request.provider or cfg.llm_provider
+    _enforce_daily_free_limit(db, request.workspace_id, provider_name, cfg)
     run = _create_run(
         db, request, user_id, provider_name, _model_for(provider_name, request.model, cfg),
         attempt=1, retry_of_id=None, status="queued", key=key,
@@ -177,18 +237,31 @@ def attach_task_id(db: Session, run_id: str, task_id: str) -> None:
         db.refresh(run)
 
 
+def recover_stale_runs(db: Session) -> int:
+    return runs.recover_stale_runs(db)
+
+
 def execute_run(db: Session, run_id: str, provider_factory, cfg=settings) -> AgentResult:
     """Execute one persisted run. Already-succeeded runs are never regenerated."""
     run = runs.get_run(db, run_id)
     if run is None:
         raise NotFoundError("AGENT_RUN_NOT_FOUND", "Agent run not found")
-    # A succeeded OR already-running run must never trigger another provider
+    # A succeeded OR active-lease running run must never trigger another provider
     # call: broker redelivery and Celery retries must not duplicate generation.
-    if run.status in ("succeeded", "running"):
+    if run.status == "succeeded":
+        return _to_result(run)
+    if run.status == "running":
+        if runs.is_lease_expired(run):
+            runs.finish_failure(
+                db,
+                run,
+                error_code="WORKER_INTERRUPTED",
+                error_message="Execution lease expired before completion",
+            )
         return _to_result(run)
     request = IdeaGenerationRequest.model_validate(run.input_payload)
     if run.status == "queued":
-        runs.mark_running(db, run)
+        runs.mark_running(db, run, lease_seconds=cfg.worker_task_time_limit)
     return _run_graph(db, run, request, provider_factory, cfg)
 
 
@@ -231,6 +304,7 @@ def generate_ideas(
     """Legacy synchronous path, retained for compatibility and explicit use."""
     _validate_scope(db, request, user_id)
     provider_name = request.provider or cfg.llm_provider
+    _enforce_daily_free_limit(db, request.workspace_id, provider_name, cfg)
     run = _create_run(
         db, request, user_id, provider_name, _model_for(provider_name, request.model, cfg),
         attempt=1, retry_of_id=None, status="running",

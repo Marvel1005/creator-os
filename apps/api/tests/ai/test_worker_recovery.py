@@ -118,3 +118,27 @@ def test_provider_failure_persists_and_retry_creates_new_run(db):
     retry_row = db.query(AgentRun).filter(AgentRun.id == retried.run_id).one()
     assert retry_row.attempt == 2
     assert retry_row.retry_of_id == result.run_id
+
+
+def test_expired_lease_running_run_is_recovered_and_retryable(db):
+    from datetime import datetime, timedelta, timezone
+
+    user, workspace, niche = _setup(db)
+    request = _request(workspace, niche)
+    queued = agent_service.create_queued_run(db, request, str(user.id))
+    run = db.query(AgentRun).filter(AgentRun.id == queued.run_id).one()
+    run.status = "running"
+    run.lease_expires_at = datetime.now(timezone.utc) - timedelta(seconds=10)
+    db.commit()
+
+    recovered = agent_service.recover_stale_runs(db)
+    assert recovered == 1
+    db.refresh(run)
+    assert run.status == "failed"
+    assert run.error_code == "WORKER_INTERRUPTED"
+
+    retried = agent_service.retry_run(
+        db, run.id, str(user.id), lambda name, model: MockLLMProvider()
+    )
+    assert retried.status == "succeeded"
+    assert retried.run_id != run.id

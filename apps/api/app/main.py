@@ -1,3 +1,5 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -13,12 +15,36 @@ from app.ai.exceptions import AIError
 from app.config import settings
 from app.errors import APIError
 
-app = FastAPI(title=settings.app_name, version="0.1.0", debug=settings.debug)
 
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    settings.validate_runtime()
+    try:
+        from app.ai.services.agent_service import recover_stale_runs
+        from app.database import SessionLocal
+
+        db = SessionLocal()
+        try:
+            recover_stale_runs(db)
+        finally:
+            db.close()
+    except Exception:
+        pass
+    yield
+
+
+app = FastAPI(
+    title=settings.app_name,
+    version="0.1.0",
+    debug=settings.debug,
+    lifespan=lifespan,
+)
+
+cors_origins = settings.cors_origin_list()
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=cors_origins,
+    allow_credentials="*" not in cors_origins,
     allow_methods=["*"],
     allow_headers=["*"],
 )

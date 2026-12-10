@@ -1,6 +1,8 @@
 import uuid
 
+from app.ai.providers.base import ProviderAvailability
 from app.ai.providers.mock import MockLLMProvider
+from app.ai.providers.ollama import OllamaProvider
 from app.config import settings
 
 
@@ -51,26 +53,53 @@ def test_ai_endpoints_require_authentication(client):
 def test_providers_endpoint_reports_status_without_secrets(client, monkeypatch):
     token = _register(client, f"providers-{uuid.uuid4()}@example.com")
     monkeypatch.setattr(settings, "gemini_api_key", "SECRET-CONFIG-VALUE-123")
+    monkeypatch.setattr(settings, "groq_api_key", "SECRET-GROQ-KEY-456")
+    monkeypatch.setattr(
+        OllamaProvider,
+        "check_availability",
+        lambda self: ProviderAvailability(configured=True, connected=False, models=[], detail="mocked offline"),
+    )
     response = client.get(
         "/api/v1/ai/providers", headers={"Authorization": f"Bearer {token}"}
     )
     assert response.status_code == 200
     names = {item["name"] for item in response.json()}
-    assert names == {"ollama", "gemini", "mock"}
+    assert names == {"ollama", "gemini", "groq", "openrouter", "cerebras", "mock"}
     assert "SECRET-CONFIG-VALUE-123" not in response.text
+    assert "SECRET-GROQ-KEY-456" not in response.text
     gemini = next(item for item in response.json() if item["name"] == "gemini")
     assert gemini["configured"] is True
     assert gemini["status"] in {"disabled", "configured_unverified"}
+    groq = next(item for item in response.json() if item["name"] == "groq")
+    assert groq["configured"] is True
+    assert groq["enabled"] is True
+    assert groq["capabilities"]["paid"] is False
 
 
-def test_ollama_status_endpoint(client):
+def test_ollama_status_endpoint(client, monkeypatch):
     token = _register(client, f"ollama-{uuid.uuid4()}@example.com")
+    monkeypatch.setattr(
+        OllamaProvider,
+        "check_availability",
+        lambda self: ProviderAvailability(configured=True, connected=False, models=[], detail="mocked offline"),
+    )
     response = client.get(
         "/api/v1/ai/ollama/status", headers={"Authorization": f"Bearer {token}"}
     )
     assert response.status_code == 200
     assert isinstance(response.json()["connected"], bool)
     assert isinstance(response.json()["models"], list)
+
+
+def test_usage_summary_and_local_workers_health(client, mock_factory):
+    token = _register(client, f"usage-{uuid.uuid4()}@example.com")
+    headers = {"Authorization": f"Bearer {token}"}
+    summary = client.get("/api/v1/ai/usage/summary", headers=headers)
+    assert summary.status_code == 200
+    assert summary.json()["task_backend"] == settings.task_backend
+    health = client.get("/api/v1/ai/workers/health", headers=headers)
+    assert health.status_code == 200
+    assert health.json()["healthy"] is True
 
 
 def test_generate_ideas_and_retrieve_runs(client, mock_factory):

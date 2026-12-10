@@ -47,3 +47,4 @@ class AgentRun(Base):
     retry_of_id = Column("retry_of_id", String(36), nullable=True)
     idempotency_key = Column("idempotency_key", String(64), nullable=True, index=True)
     celery_task_id = Column("celery_task_id", String(36), nullable=True)
+    lease_expires_at = Column("lease_expires_at", DateTime(timezone=True), nullable=True)

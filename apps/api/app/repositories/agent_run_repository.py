@@ -1,8 +1,14 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
 
 from app.models.agent_run import AgentRun
+
+
+def _as_utc(dt: datetime | None) -> datetime | None:
+    if dt is None:
+        return None
+    return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt
 
 
 def create_run(
@@ -75,14 +81,46 @@ def list_runs(
     )
 
 
-def mark_running(db: Session, run: AgentRun) -> None:
+def mark_running(db: Session, run: AgentRun, lease_seconds: int = 180) -> None:
+    now = datetime.now(timezone.utc)
     run.status = "running"
     run.error_code = None
     run.error_message = None
-    run.started_at = datetime.now(timezone.utc)
+    run.started_at = now
     run.completed_at = None
+    run.lease_expires_at = now + timedelta(seconds=max(1, lease_seconds))
     db.commit()
     db.refresh(run)
+
+
+def is_lease_expired(run: AgentRun, now: datetime | None = None) -> bool:
+    lease = _as_utc(run.lease_expires_at)
+    if lease is None:
+        return False
+    return lease <= (now or datetime.now(timezone.utc))
+
+
+def recover_stale_runs(db: Session, now: datetime | None = None) -> int:
+    """Mark crashed runs whose execution lease expired as failed so they can be retried."""
+    current = now or datetime.now(timezone.utc)
+    stale = (
+        db.query(AgentRun)
+        .filter(
+            AgentRun.status == "running",
+            AgentRun.lease_expires_at.isnot(None),
+            AgentRun.lease_expires_at <= current,
+        )
+        .all()
+    )
+    for run in stale:
+        run.status = "failed"
+        run.error_code = "WORKER_INTERRUPTED"
+        run.error_message = "Execution lease expired before completion"
+        run.lease_expires_at = None
+        run.completed_at = current
+    if stale:
+        db.commit()
+    return len(stale)
 
 
 def finish_success(
@@ -101,6 +139,7 @@ def finish_success(
     run.estimated_cost = usage.get("estimated_cost") if usage.get("estimated_cost") is not None else 0
     run.actual_cost = usage.get("actual_cost")
     run.duration_ms = duration_ms
+    run.lease_expires_at = None
     run.completed_at = datetime.now(timezone.utc)
     db.commit()
     db.refresh(run)
@@ -121,6 +160,7 @@ def finish_failure(
     run.error_message = error_message[:1000]
     run.output_payload = None
     run.duration_ms = duration_ms
+    run.lease_expires_at = None
     run.completed_at = datetime.now(timezone.utc)
     if usage:
         run.input_tokens = usage.get("input_tokens")

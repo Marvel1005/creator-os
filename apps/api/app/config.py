@@ -1,23 +1,41 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+_WEAK_SECRET_KEYS = {"", "change-me-in-production", "dev-secret-change-me"}
+
 
 class Settings(BaseSettings):
     app_name: str = "CreatorOS"
     app_env: str = "development"
     debug: bool = True
     secret_key: str = "change-me-in-production"
+    cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
 
     database_url: str = "postgresql+psycopg://postgres:postgres@localhost:5432/creatoros"
     redis_url: str = "redis://localhost:6379/0"
 
     default_timezone: str = "Asia/Kolkata"
 
-    # Phase 2 — AI foundation
+    # Phase 2 — AI foundation + free/limited cloud providers
     llm_provider: str = "ollama"
+    llm_fallback_providers: str = ""
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "llama3.2"
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-4-hydrogen"
+    gemini_model: str = "gemini-2.5-flash-lite"
+    gemini_free_tier: bool = False
+    groq_api_key: str = ""
+    groq_model: str = "llama-3.1-8b-instant"
+    groq_base_url: str = "https://api.groq.com/openai/v1"
+    openrouter_api_key: str = ""
+    openrouter_model: str = "meta-llama/llama-3.3-70b-instruct:free"
+    openrouter_base_url: str = "https://openrouter.ai/api/v1"
+    cerebras_api_key: str = ""
+    cerebras_model: str = "llama3.1-8b"
+    cerebras_base_url: str = "https://api.cerebras.ai/v1"
+    openai_compat_api_key: str = ""
+    openai_compat_model: str = ""
+    openai_compat_base_url: str = ""
+
     llm_timeout_seconds: int = 60
     llm_max_correction_attempts: int = 1
     llm_provider_retries: int = 1
@@ -25,14 +43,19 @@ class Settings(BaseSettings):
     allow_paid_providers: bool = False
     monthly_budget: float = 0.0
     max_cost_per_run: float = 0.0
+    free_tier_daily_run_limit: int = 50
 
     # Phase 2.5 — background workers and rate limiting
+    # task_backend: "local" (zero-Redis in-process background runner) or "celery"
+    task_backend: str = "local"
+    local_worker_threads: int = 2
     celery_broker_url: str = "redis://localhost:6379/2"
     celery_result_backend: str = "redis://localhost:6379/3"
     worker_task_time_limit: int = 180
     worker_soft_time_limit: int = 150
     idempotency_window_seconds: int = 3600
     rate_limit_enabled: bool = True
+    rate_limit_fail_open: bool = True
     rate_limit_per_minute: int = 60
     rate_limit_window_seconds: int = 60
     gemini_input_price_per_mtok: float = 1.5
@@ -45,6 +68,20 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
     )
+
+    def cors_origin_list(self) -> list[str]:
+        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+    def fallback_provider_list(self) -> list[str]:
+        return [p.strip().lower() for p in self.llm_fallback_providers.split(",") if p.strip()]
+
+    def validate_runtime(self) -> None:
+        if self.app_env == "production" and (
+            self.secret_key in _WEAK_SECRET_KEYS or len(self.secret_key) < 32
+        ):
+            raise RuntimeError(
+                "Refusing to start in production with a default or short SECRET_KEY (< 32 chars)"
+            )
 
 
 settings = Settings()

@@ -10,7 +10,7 @@ from app.errors import NotFoundError
 from app.models.user import Workspace
 from app.repositories import agent_run_repository as runs
 from app.security.rate_limit import enforce_rate_limit
-from app.workers.tasks import generate_ideas_task
+from app.workers.dispatcher import dispatch_idea_generation
 
 router = APIRouter(prefix="/agents")
 
@@ -40,8 +40,8 @@ def generate_ideas(
         return agent_service.execute_run(db, queued.run_id, provider_factory)
     if queued.status == "succeeded":
         return queued  # idempotent replay: no duplicate generation
-    task = generate_ideas_task.apply_async(args=[queued.run_id, str(user.id)])
-    agent_service.attach_task_id(db, queued.run_id, str(task.id))
+    task_id = dispatch_idea_generation(queued.run_id, str(user.id))
+    agent_service.attach_task_id(db, queued.run_id, task_id)
     return agent_service._to_result(
         runs.get_run(db, queued.run_id)
     )
@@ -137,6 +137,6 @@ def retry_run(
     prepared = agent_service.prepare_retry(db, run_id, str(user.id))
     if not background:
         return agent_service.execute_run(db, prepared.run_id, provider_factory)
-    task = generate_ideas_task.apply_async(args=[prepared.run_id, str(user.id)])
-    agent_service.attach_task_id(db, prepared.run_id, str(task.id))
+    task_id = dispatch_idea_generation(prepared.run_id, str(user.id))
+    agent_service.attach_task_id(db, prepared.run_id, task_id)
     return agent_service._to_result(runs.get_run(db, prepared.run_id))

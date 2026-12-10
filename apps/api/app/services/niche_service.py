@@ -4,10 +4,15 @@ from app.schemas.niche import NicheCreate, NicheRead, NicheUpdate
 from sqlalchemy.orm import Session
 
 
-def create_niche(db: Session, workspace_id, data: NicheCreate) -> Niche:
+def _verify_workspace(db: Session, workspace_id, owner_id=None) -> Workspace:
     workspace = db.query(Workspace).filter(Workspace.id == workspace_id).first()
-    if workspace is None:
+    if workspace is None or (owner_id is not None and str(workspace.owner_id) != str(owner_id)):
         raise NotFoundError("WORKSPACE_NOT_FOUND", "Workspace not found")
+    return workspace
+
+
+def create_niche(db: Session, workspace_id, data: NicheCreate, owner_id=None) -> Niche:
+    _verify_workspace(db, workspace_id, owner_id)
     niche = Niche(
         workspace_id=workspace_id,
         name=data.name,
@@ -20,19 +25,21 @@ def create_niche(db: Session, workspace_id, data: NicheCreate) -> Niche:
     return niche
 
 
-def list_niches(db: Session, workspace_id) -> list[Niche]:
+def list_niches(db: Session, workspace_id, owner_id=None) -> list[Niche]:
+    _verify_workspace(db, workspace_id, owner_id)
     return db.query(Niche).filter(Niche.workspace_id == workspace_id).all()
 
 
-def get_niche(db: Session, niche_id, workspace_id) -> Niche:
+def get_niche(db: Session, niche_id, workspace_id, owner_id=None) -> Niche:
+    _verify_workspace(db, workspace_id, owner_id)
     niche = db.query(Niche).filter(Niche.id == niche_id, Niche.workspace_id == workspace_id).first()
     if niche is None:
         raise NotFoundError("NICHE_NOT_FOUND", "Niche not found")
     return niche
 
 
-def update_niche(db: Session, niche_id, workspace_id, data: NicheUpdate) -> Niche:
-    niche = get_niche(db, niche_id, workspace_id)
+def update_niche(db: Session, niche_id, workspace_id, data: NicheUpdate, owner_id=None) -> Niche:
+    niche = get_niche(db, niche_id, workspace_id, owner_id)
     if data.name is not None:
         niche.name = data.name
     if data.description is not None:
@@ -46,7 +53,7 @@ def update_niche(db: Session, niche_id, workspace_id, data: NicheUpdate) -> Nich
     return niche
 
 
-def delete_niche(db: Session, niche_id, workspace_id) -> None:
-    niche = get_niche(db, niche_id, workspace_id)
+def delete_niche(db: Session, niche_id, workspace_id, owner_id=None) -> None:
+    niche = get_niche(db, niche_id, workspace_id, owner_id)
     db.delete(niche)
     db.commit()

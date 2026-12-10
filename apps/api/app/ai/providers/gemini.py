@@ -2,6 +2,7 @@ import time
 
 from app.ai.exceptions import (
     ProviderError,
+    ProviderRateLimitError,
     ProviderTimeoutError,
     ProviderUnavailableError,
 )
@@ -21,16 +22,29 @@ class GeminiProvider(BaseLLMProvider):
         structured_output=True, system_messages=True, paid=True
     )
 
-    def __init__(self, api_key: str, model: str, cfg=None, client=None):
+    def __init__(
+        self,
+        api_key: str,
+        model: str,
+        cfg=None,
+        client=None,
+        *,
+        free_tier: bool = False,
+    ):
         super().__init__(model, cfg or settings)
         self.api_key = api_key
         self._client = client
+        self.free_tier = free_tier
+        if free_tier:
+            self.capabilities.paid = False
 
     def is_configured(self) -> bool:
         return bool(self.api_key)
 
     def is_enabled(self) -> bool:
-        return bool(self.api_key) and bool(self.cfg.allow_paid_providers)
+        return bool(self.api_key) and (
+            bool(self.cfg.allow_paid_providers) or bool(self.cfg.gemini_free_tier)
+        )
 
     def _get_client(self):
         if self._client is not None:
@@ -78,6 +92,8 @@ class GeminiProvider(BaseLLMProvider):
                 finish_reason = getattr(candidates[0], "finish_reason", None)
         except Exception as exc:
             message = sanitize_error(exc)
+            if "429" in message or "quota" in message.lower() or "rate limit" in message.lower():
+                raise ProviderRateLimitError(f"Gemini rate limit reached: {message}") from exc
             if "timeout" in message.lower() or "deadline" in message.lower():
                 raise ProviderTimeoutError(f"Gemini request timed out: {message}") from exc
             raise ProviderError(f"Gemini request failed: {message}") from exc
@@ -90,8 +106,8 @@ class GeminiProvider(BaseLLMProvider):
             input_tokens=input_tokens,
             output_tokens=output_tokens,
             total_tokens=total,
-            estimated_cost=self.cost_for_tokens(input_tokens, output_tokens),
-            actual_cost=None,
+            estimated_cost=0.0 if self.free_tier else self.cost_for_tokens(input_tokens, output_tokens),
+            actual_cost=0.0 if self.free_tier else None,
             duration_ms=duration_ms,
             finish_reason=str(finish_reason) if finish_reason is not None else None,
             request_id=str(request_id) if request_id is not None else None,
@@ -102,9 +118,10 @@ class GeminiProvider(BaseLLMProvider):
             return ProviderAvailability(
                 configured=False, connected=False, detail="GEMINI_API_KEY is not configured"
             )
+        mode = "free tier" if self.cfg.gemini_free_tier and not self.cfg.allow_paid_providers else "paid tier"
         return ProviderAvailability(
             configured=True,
             connected=False,
             models=[self.model],
-            detail="Configured; live connectivity not verified (no paid/test request made)",
+            detail=f"Configured ({mode}); live connectivity not verified (no request made at startup)",
         )

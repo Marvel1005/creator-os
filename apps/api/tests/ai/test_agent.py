@@ -117,3 +117,93 @@ def test_retry_of_failed_run_is_bounded_and_successful(db):
         agent_service.retry_run(
             db, retried.run_id, str(user.id), lambda name, model: MockLLMProvider()
         )
+
+
+def test_code_fences_stripped_and_correction_preserves_context_and_accumulates_tokens(db):
+    import json
+    from app.ai.providers.mock import _default_for_schema
+
+    user, workspace, niche = _setup(db)
+    valid_json = json.dumps(_default_for_schema(IdeaGenerationResult.model_json_schema()))
+
+    # 1. Markdown fences should succeed on first attempt without correction
+    fenced_provider = MockLLMProvider(
+        content=f"```json\n{valid_json}\n```",
+        input_tokens=40,
+        output_tokens=20,
+    )
+    fenced_res = agent_service.generate_ideas(
+        db, _request(workspace, niche), str(user.id), lambda name, model: fenced_provider
+    )
+    assert fenced_res.status == "succeeded"
+    assert fenced_res.input_tokens == 40
+
+    # 2. Correction prompt must receive original topic & tokens must accumulate across both calls
+    seen_prompts = []
+
+    class _CapturingMock(MockLLMProvider):
+        def generate(self, messages, config):
+            seen_prompts.append("\n".join(m.content for m in messages))
+            return super().generate(messages, config)
+
+    correcting = _CapturingMock(
+        responses=["{invalid json", valid_json],
+        input_tokens=50,
+        output_tokens=25,
+    )
+    corr_res = agent_service.generate_ideas(
+        db,
+        _request(workspace, niche, topic="Quantum batteries"),
+        str(user.id),
+        lambda name, model: correcting,
+    )
+    assert corr_res.status == "succeeded"
+    assert len(seen_prompts) == 2
+    assert "Quantum batteries" in seen_prompts[1]
+    assert corr_res.input_tokens == 100
+    assert corr_res.output_tokens == 50
+    assert corr_res.total_tokens == 150
+
+
+def test_free_fallback_and_daily_quota_limit(db):
+    from app.ai.exceptions import ProviderRateLimitError
+    from app.config import settings
+
+    user, workspace, niche = _setup(db)
+
+    class _RateLimitedMock(MockLLMProvider):
+        name = "groq"
+
+        def generate(self, messages, config):
+            raise ProviderRateLimitError("429 limit")
+
+    class _FreeFallbackMock(MockLLMProvider):
+        name = "openrouter"
+
+    cfg = settings.model_copy(
+        update={
+            "llm_provider": "groq",
+            "llm_fallback_providers": "openrouter",
+            "free_tier_daily_run_limit": 2,
+        }
+    )
+
+    def factory(name, model):
+        if name == "openrouter":
+            return _FreeFallbackMock(model="meta-llama/llama-3.3-70b-instruct:free")
+        return _RateLimitedMock(model="llama-3.1-8b-instant")
+
+    res = agent_service.generate_ideas(
+        db, _request(workspace, niche, provider="groq"), str(user.id), factory, cfg=cfg
+    )
+    assert res.status == "succeeded"
+    assert res.provider == "openrouter"
+
+    # Second run allowed (count becomes 2), third blocked by daily limit
+    agent_service.generate_ideas(
+        db, _request(workspace, niche, provider="groq"), str(user.id), factory, cfg=cfg
+    )
+    with pytest.raises(ProviderRateLimitError):
+        agent_service.generate_ideas(
+            db, _request(workspace, niche, provider="groq"), str(user.id), factory, cfg=cfg
+        )

@@ -62,3 +62,41 @@ def test_budget_limit_exceeded(db):
 def test_local_provider_bypasses_budget_gate(db):
     provider = MockLLMProvider()
     llm_service.check_budget(db, provider, 0.0, settings)
+
+
+def test_monthly_spend_scopes_to_current_month_workspace_and_mixed_costs(db):
+    from datetime import datetime, timedelta, timezone
+    import uuid
+    from app.ai.services.usage_service import monthly_spend
+    from app.models.agent_run import AgentRun
+    from app.models.provider_usage import ProviderUsage
+    from app.schemas.auth import UserCreate
+    from app.schemas.workspace import WorkspaceCreate
+    from app.services.auth_service import create_user
+    from app.services.workspace_service import create_workspace
+
+    user = create_user(db, UserCreate(email=f"cost-{uuid.uuid4()}@example.com", password="password123"))
+    ws1 = create_workspace(db, user.id, WorkspaceCreate(name="WS1"))
+    ws2 = create_workspace(db, user.id, WorkspaceCreate(name="WS2"))
+
+    run1 = AgentRun(workspace_id=ws1.id, agent_name="idea_generation", provider="gemini", model="m", status="succeeded", input_payload={})
+    run2 = AgentRun(workspace_id=ws2.id, agent_name="idea_generation", provider="gemini", model="m", status="succeeded", input_payload={})
+    db.add_all([run1, run2])
+    db.commit()
+
+    now = datetime.now(timezone.utc)
+    last_month = now.replace(day=1) - timedelta(days=2)
+
+    db.add_all([
+        # Current month ws1: one actual_cost, one estimated_cost-only -> must sum BOTH (0.25 + 0.50 = 0.75)
+        ProviderUsage(provider="gemini", model="m", agent_run_id=run1.id, actual_cost=0.25, estimated_cost=0.10, timestamp=now),
+        ProviderUsage(provider="gemini", model="m", agent_run_id=run1.id, actual_cost=None, estimated_cost=0.50, timestamp=now),
+        # Last month ws1: must be excluded
+        ProviderUsage(provider="gemini", model="m", agent_run_id=run1.id, actual_cost=9.00, estimated_cost=9.00, timestamp=last_month),
+        # Current month ws2: must be excluded when filtering by ws1
+        ProviderUsage(provider="gemini", model="m", agent_run_id=run2.id, actual_cost=2.00, estimated_cost=2.00, timestamp=now),
+    ])
+    db.commit()
+
+    assert round(monthly_spend(db, "gemini", workspace_id=ws1.id), 4) == 0.75
+    assert round(monthly_spend(db, "gemini", workspace_id=ws2.id), 4) == 2.00

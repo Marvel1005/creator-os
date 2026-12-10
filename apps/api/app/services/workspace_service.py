@@ -1,4 +1,6 @@
 from app.errors import NotFoundError
+from app.models.agent_run import AgentRun
+from app.models.provider_usage import ProviderUsage
 from app.models.user import Niche, Workspace
 from app.schemas.niche import NicheCreate, NicheRead, NicheUpdate
 from app.schemas.workspace import WorkspaceCreate, WorkspaceRead, WorkspaceUpdate
@@ -41,6 +43,17 @@ def update_workspace(db: Session, workspace_id, owner_id, data: WorkspaceUpdate)
 
 def delete_workspace(db: Session, workspace_id, owner_id) -> None:
     workspace = get_workspace(db, workspace_id, owner_id)
-    db.query(Niche).filter(Niche.workspace_id == workspace_id).delete()
+    run_ids = [
+        row[0]
+        for row in db.query(AgentRun.id).filter(AgentRun.workspace_id == workspace_id).all()
+    ]
+    if run_ids:
+        db.query(ProviderUsage).filter(ProviderUsage.agent_run_id.in_(run_ids)).delete(
+            synchronize_session=False
+        )
+        db.query(AgentRun).filter(AgentRun.workspace_id == workspace_id).delete(
+            synchronize_session=False
+        )
+    db.query(Niche).filter(Niche.workspace_id == workspace_id).delete(synchronize_session=False)
     db.delete(workspace)
     db.commit()

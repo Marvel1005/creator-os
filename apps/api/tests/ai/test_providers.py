@@ -5,6 +5,7 @@ import pytest
 
 from app.ai.exceptions import (
     ProviderError,
+    ProviderRateLimitError,
     ProviderTimeoutError,
     ProviderUnavailableError,
 )
@@ -13,6 +14,7 @@ from app.ai.providers.factory import get_provider
 from app.ai.providers.gemini import GeminiProvider
 from app.ai.providers.mock import MockLLMProvider, _default_for_schema
 from app.ai.providers.ollama import OllamaProvider
+from app.ai.providers.openai_compat import OpenAICompatibleProvider
 from app.ai.schemas.base import Message, ModelConfig
 from app.ai.schemas.content_idea import IdeaGenerationResult
 from app.config import settings
@@ -194,3 +196,94 @@ def test_factory_rejects_unknown_and_disabled_paid_providers():
 
 def test_sanitize_error_redacts_bearer_token():
     assert "REDACTED" in sanitize_error(Exception("Authorization: Bearer abcdef"))
+
+
+class _FakeCompatResponse:
+    def __init__(self, status_code: int, data: dict, headers: dict | None = None):
+        self.status_code = status_code
+        self._data = data
+        self.headers = headers or {}
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            req = httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions")
+            resp = httpx.Response(self.status_code, request=req)
+            raise httpx.HTTPStatusError("HTTP error", request=req, response=resp)
+
+    def json(self):
+        return self._data
+
+
+class _FakeCompatClient:
+    def __init__(self, response=None, error=None):
+        self.response = response
+        self.error = error
+        self.last_headers = None
+
+    def post(self, url, json=None, headers=None, timeout=None):
+        self.last_headers = headers
+        if self.error:
+            raise self.error
+        return self.response
+
+
+def test_openai_compat_provider_parses_free_response_and_rate_limit():
+    client = _FakeCompatClient(
+        response=_FakeCompatResponse(
+            200,
+            {
+                "id": "chatcmpl-1",
+                "model": "llama-3.1-8b-instant",
+                "choices": [{"message": {"content": VALID_CONTENT}, "finish_reason": "stop"}],
+                "usage": {"prompt_tokens": 15, "completion_tokens": 25, "total_tokens": 40},
+            },
+        )
+    )
+    provider = OpenAICompatibleProvider(
+        provider_name="groq",
+        api_key="gsk-secret",
+        base_url="https://api.groq.com/openai/v1",
+        model="llama-3.1-8b-instant",
+        cfg=settings,
+        paid=False,
+        client=client,
+    )
+    resp = provider.generate(MESSAGES, ModelConfig(response_schema=SCHEMA))
+    assert resp.provider == "groq"
+    assert resp.input_tokens == 15 and resp.output_tokens == 25
+    assert resp.estimated_cost == 0.0 and resp.actual_cost == 0.0
+    assert client.last_headers["Authorization"] == "Bearer gsk-secret"
+
+    limited_provider = OpenAICompatibleProvider(
+        provider_name="groq",
+        api_key="gsk-secret",
+        base_url="https://api.groq.com/openai/v1",
+        model="llama-3.1-8b-instant",
+        cfg=settings,
+        client=_FakeCompatClient(response=_FakeCompatResponse(429, {})),
+    )
+    with pytest.raises(ProviderRateLimitError):
+        limited_provider.generate(MESSAGES, ModelConfig())
+
+
+def test_factory_free_cloud_providers_and_gemini_free_tier():
+    cfg = settings.model_copy(
+        update={
+            "groq_api_key": "gsk-test",
+            "openrouter_api_key": "or-test",
+            "gemini_api_key": "gem-test",
+            "gemini_free_tier": True,
+            "allow_paid_providers": False,
+        }
+    )
+    groq = get_provider("groq", None, cfg)
+    assert groq.name == "groq" and groq.capabilities.paid is False
+
+    gemini = get_provider("gemini", None, cfg)
+    assert gemini.name == "gemini" and gemini.capabilities.paid is False
+
+    # OpenRouter non-:free model must be blocked when allow_paid_providers=False
+    with pytest.raises(ProviderUnavailableError):
+        get_provider("openrouter", "openai/gpt-4o", cfg)
+    free_or = get_provider("openrouter", "meta-llama/llama-3.3-70b-instruct:free", cfg)
+    assert free_or.capabilities.paid is False

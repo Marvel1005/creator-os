@@ -7,6 +7,7 @@ import {
   type AgentRunSummary,
   type OllamaStatus,
   type ProviderStatus,
+  type UsageSummary,
 } from "@/lib/api";
 
 const badge: Record<string, string> = {
@@ -30,9 +31,13 @@ function SettingsContent() {
     queryKey: ["runs"],
     queryFn: () => apiFetch<AgentRunSummary[]>("/agents/runs?limit=100"),
   });
+  const usage = useQuery({
+    queryKey: ["usage-summary"],
+    queryFn: () => apiFetch<UsageSummary>("/ai/usage/summary"),
+  });
 
   const recent = runs.data || [];
-  const estimated = recent.reduce((sum, run) => sum + Number(run.estimated_cost || 0), 0);
+  const monthSpend = usage.data?.month_spend ?? recent.reduce((sum, run) => sum + Number(run.estimated_cost || 0), 0);
 
   return (
     <main className="mx-auto max-w-5xl px-6 py-12">
@@ -77,10 +82,14 @@ function SettingsContent() {
         </div>
         <div className="rounded-lg border border-zinc-800 p-4">
           <h2 className="text-sm font-medium uppercase tracking-wide text-zinc-500">
-            Estimated AI cost (recent runs)
+            Monthly spend &amp; daily free quota
           </h2>
-          <p className="mt-3 text-2xl font-semibold">${estimated.toFixed(6)}</p>
-          <p className="mt-1 text-xs text-zinc-500">From {recent.length} agent run records.</p>
+          <p className="mt-3 text-2xl font-semibold">${Number(monthSpend).toFixed(6)}</p>
+          <p className="mt-1 text-xs text-zinc-500">
+            Budget: ${Number(usage.data?.monthly_budget ?? 0).toFixed(2)} · Today: {usage.data?.runs_today ?? 0}
+            {usage.data?.free_tier_daily_run_limit ? ` / ${usage.data.free_tier_daily_run_limit} runs` : " runs"} ·
+            Queue: {usage.data?.task_backend || "local"}
+          </p>
         </div>
       </section>
 

@@ -43,3 +43,8 @@ class BudgetExceededError(AIError):
 class InvalidInputError(AIError):
     status_code = 400
     code = "INVALID_INPUT"
+
+
+class ProviderRateLimitError(AIError):
+    status_code = 429
+    code = "PROVIDER_RATE_LIMITED"

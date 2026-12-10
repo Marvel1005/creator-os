@@ -39,6 +39,7 @@ services:
       SECRET_KEY: dev-secret-change-me
       DATABASE_URL: postgresql+psycopg://postgres:postgres@postgres:5432/creatoros
       REDIS_URL: redis://redis:6379/0
+      TASK_BACKEND: celery
       CELERY_BROKER_URL: redis://redis:6379/2
       CELERY_RESULT_BACKEND: redis://redis:6379/3
       OLLAMA_BASE_URL: http://host.docker.internal:11434
@@ -47,6 +48,7 @@ services:
       ALLOW_PAID_PROVIDERS: "false"
       MONTHLY_BUDGET: "0"
       DEFAULT_TIMEZONE: Asia/Kolkata
+    mem_limit: 512m
     ports:
       - "127.0.0.1:8000:8000"
     extra_hosts:
@@ -71,18 +73,20 @@ services:
     restart: unless-stopped
     command: >-
       celery -A app.workers.celery_app:celery_app worker
-      --loglevel=info --queues=ai,celery --concurrency=2
+      --loglevel=info --queues=ai,celery --concurrency=1 --max-tasks-per-child=50
     environment:
       APP_ENV: development
       SECRET_KEY: dev-secret-change-me
       DATABASE_URL: postgresql+psycopg://postgres:postgres@postgres:5432/creatoros
       REDIS_URL: redis://redis:6379/0
+      TASK_BACKEND: celery
       CELERY_BROKER_URL: redis://redis:6379/2
       CELERY_RESULT_BACKEND: redis://redis:6379/3
       OLLAMA_BASE_URL: http://host.docker.internal:11434
       OLLAMA_MODEL: qwen2.5:0.5b
       LLM_PROVIDER: ollama
       ALLOW_PAID_PROVIDERS: "false"
+    mem_limit: 512m
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:

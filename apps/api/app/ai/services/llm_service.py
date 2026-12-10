@@ -14,7 +14,13 @@ from app.models.provider_usage import ProviderUsage
 from sqlalchemy.orm import Session
 
 
-def check_budget(db: Session, provider: BaseLLMProvider, estimated_cost: float | None, cfg=settings) -> None:
+def check_budget(
+    db: Session,
+    provider: BaseLLMProvider,
+    estimated_cost: float | None,
+    cfg=settings,
+    workspace_id: str | None = None,
+) -> None:
     """Block paid requests without explicit authorization or known cost."""
     if not provider.capabilities.paid:
         return
@@ -26,7 +32,7 @@ def check_budget(db: Session, provider: BaseLLMProvider, estimated_cost: float |
         raise BudgetExceededError("Pricing unknown; cannot authorize a paid request")
     if cfg.max_cost_per_run > 0 and estimated_cost > cfg.max_cost_per_run:
         raise BudgetExceededError("Estimated cost exceeds the per-run limit")
-    remaining = cfg.monthly_budget - monthly_spend(db, provider.name)
+    remaining = cfg.monthly_budget - monthly_spend(db, provider.name, workspace_id=workspace_id)
     if estimated_cost > remaining:
         raise BudgetExceededError("Estimated cost exceeds remaining monthly budget")
 
@@ -40,8 +46,9 @@ def generate(
     run_id: str,
     estimated_cost: float | None,
     cfg=settings,
+    workspace_id: str | None = None,
 ) -> ProviderResponse:
-    check_budget(db, provider, estimated_cost, cfg)
+    check_budget(db, provider, estimated_cost, cfg, workspace_id=workspace_id)
     retryable = (ProviderError, ProviderTimeoutError, ProviderUnavailableError)
     try:
         response = run_with_retry(

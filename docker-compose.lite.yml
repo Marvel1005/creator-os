@@ -1,0 +1,53 @@
+# Lightweight solo profile: API + Web only (SQLite WAL + in-process worker + free cloud LLMs).
+# Usage: docker compose -f docker-compose.lite.yml up -d --build
+services:
+  api:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      APP_ENV: development
+      DEBUG: "true"
+      SECRET_KEY: dev-secret-change-me
+      DATABASE_URL: sqlite:////app/storage/creatoros.db
+      TASK_BACKEND: local
+      LOCAL_WORKER_THREADS: "2"
+      RATE_LIMIT_FAIL_OPEN: "true"
+      LLM_PROVIDER: ${LLM_PROVIDER:-groq}
+      LLM_FALLBACK_PROVIDERS: ${LLM_FALLBACK_PROVIDERS:-openrouter,cerebras,gemini}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      CEREBRAS_API_KEY: ${CEREBRAS_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_FREE_TIER: ${GEMINI_FREE_TIER:-true}
+      ALLOW_PAID_PROVIDERS: "false"
+      MONTHLY_BUDGET: "0"
+      FREE_TIER_DAILY_RUN_LIMIT: ${FREE_TIER_DAILY_RUN_LIMIT:-50}
+      DEFAULT_TIMEZONE: Asia/Kolkata
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./storage:/app/storage
+    mem_limit: 384m
+    command: >
+      sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import httpx; httpx.get('http://127.0.0.1:8000/api/v1/health', timeout=3).raise_for_status()"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  web:
+    build:
+      context: ./apps/web
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      API_PROXY_TARGET: http://api:8000
+    ports:
+      - "127.0.0.1:3000:3000"
+    mem_limit: 256m
+    depends_on:
+      api:
+        condition: service_healthy

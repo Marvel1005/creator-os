@@ -5,6 +5,8 @@ calls use the deterministic mock provider so no external credentials or network 
 required.
 """
 
+import os
+import socket
 import uuid
 
 import pytest
@@ -30,6 +32,12 @@ DB_URL = "postgresql+psycopg://postgres:postgres@localhost:5432/creatoros_test"
 
 @pytest.fixture(scope="session")
 def pg_engine():
+    if os.environ.get("REQUIRE_PG_TESTS") != "1":
+        try:
+            with socket.create_connection(("localhost", 5432), timeout=0.5):
+                pass
+        except OSError:
+            pytest.skip("PostgreSQL not reachable on localhost:5432")
     engine = create_engine(DB_URL, pool_pre_ping=True)
     Base.metadata.create_all(bind=engine)
     yield engine

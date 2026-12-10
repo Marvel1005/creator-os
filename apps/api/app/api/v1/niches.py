@@ -15,14 +15,14 @@ from app.services.niche_service import (
 router = APIRouter(prefix="/workspaces/{workspace_id}/niches")
 
 
-@router.post("", response_model= NicheRead, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=NicheRead, status_code=status.HTTP_201_CREATED)
 def create_niche_endpoint(
     workspace_id: str,
     payload: NicheCreate,
     user=Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> NicheRead:
-    niche = create_niche(db, workspace_id, payload)
+    niche = create_niche(db, workspace_id, payload, owner_id=user.id)
     return niche
 
 
@@ -32,7 +32,7 @@ def list_niches_endpoint(
     user=Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> list[NicheRead]:
-    niches = list_niches(db, workspace_id)
+    niches = list_niches(db, workspace_id, owner_id=user.id)
     return niches
 
 
@@ -43,7 +43,7 @@ def get_niche_endpoint(
     user=Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> NicheRead:
-    niche = get_niche(db, niche_id, workspace_id)
+    niche = get_niche(db, niche_id, workspace_id, owner_id=user.id)
     return niche
 
 
@@ -55,7 +55,7 @@ def update_niche_endpoint(
     user=Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> NicheRead:
-    niche = update_niche(db, niche_id, workspace_id, payload)
+    niche = update_niche(db, niche_id, workspace_id, payload, owner_id=user.id)
     return niche
 
 
@@ -66,4 +66,4 @@ def delete_niche_endpoint(
     user=Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> None:
-    delete_niche(db, niche_id, workspace_id)
+    delete_niche(db, niche_id, workspace_id, owner_id=user.id)

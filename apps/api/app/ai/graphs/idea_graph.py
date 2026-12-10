@@ -1,3 +1,4 @@
+import re
 from collections.abc import Callable
 
 from langgraph.graph import END, START, StateGraph
@@ -13,6 +14,37 @@ from app.ai.schemas.content_idea import IdeaGenerationResult
 
 GenerateFn = Callable[[list[Message], ModelConfig], ProviderResponse]
 PersistFn = Callable[[dict], None]
+
+_CODE_FENCE_RE = re.compile(r"^\s*```(?:json)?\s*\n?(.*?)\n?\s*```\s*$", re.DOTALL | re.IGNORECASE)
+
+
+def _strip_code_fences(raw: str) -> str:
+    text = raw.strip()
+    match = _CODE_FENCE_RE.match(text)
+    return match.group(1).strip() if match else text
+
+
+def _sum_optional_int(a: int | None, b: int | None) -> int | None:
+    if a is None and b is None:
+        return None
+    return (a or 0) + (b or 0)
+
+
+def _sum_optional_float(a: float | None, b: float | None) -> float | None:
+    if a is None and b is None:
+        return None
+    return (a or 0.0) + (b or 0.0)
+
+
+def _merge_usage(previous: dict | None, response: ProviderResponse) -> dict:
+    prev = previous or {}
+    return {
+        "input_tokens": _sum_optional_int(prev.get("input_tokens"), response.input_tokens),
+        "output_tokens": _sum_optional_int(prev.get("output_tokens"), response.output_tokens),
+        "total_tokens": _sum_optional_int(prev.get("total_tokens"), response.total_tokens),
+        "estimated_cost": _sum_optional_float(prev.get("estimated_cost"), response.estimated_cost),
+        "actual_cost": _sum_optional_float(prev.get("actual_cost"), response.actual_cost),
+    }
 
 
 def _error_summary(exc: ValidationError) -> str:
@@ -90,7 +122,8 @@ def build_idea_graph(
         if state.get("error_code"):
             return {}
         try:
-            result = output_schema.model_validate_json(state["response"]["content"])
+            cleaned = _strip_code_fences(state["response"]["content"])
+            result = output_schema.model_validate_json(cleaned)
             return {"output": result.model_dump(), "needs_correction": False, "error_code": None, "error_message": None}
         except (ValidationError, ValueError, KeyError) as exc:
             if isinstance(exc, ValidationError):
@@ -104,34 +137,39 @@ def build_idea_graph(
             }
 
     def correct_output(state: IdeaGraphState) -> dict:
-        messages = build_correction_prompt(state.get("error_message", ""), state["response_schema"])
+        messages = build_correction_prompt(
+            state.get("error_message", ""),
+            state.get("response_schema"),
+            original_request=state.get("request"),
+            previous_output=state.get("response", {}).get("content"),
+        )
         attempts = int(state.get("correction_attempts", 0)) + 1
         try:
             response = generate(
                 messages, ModelConfig(response_schema=state["response_schema"])
             )
-            result = output_schema.model_validate_json(response.content)
+            merged_usage = _merge_usage(state.get("usage"), response)
+            total_duration = int(state.get("duration_ms", 0)) + response.duration_ms
+            try:
+                result = output_schema.model_validate_json(_strip_code_fences(response.content))
+            except (ValidationError, ValueError) as exc:
+                msg = _error_summary(exc) if isinstance(exc, ValidationError) else sanitize_error(exc, 300)
+                return {
+                    "correction_attempts": attempts,
+                    "needs_correction": True,
+                    "error_code": "STRUCTURED_OUTPUT_ERROR",
+                    "error_message": msg,
+                    "usage": merged_usage,
+                    "duration_ms": total_duration,
+                }
             return {
                 "output": result.model_dump(),
                 "needs_correction": False,
                 "error_code": None,
                 "error_message": None,
                 "correction_attempts": attempts,
-                "usage": {
-                    "input_tokens": response.input_tokens,
-                    "output_tokens": response.output_tokens,
-                    "total_tokens": response.total_tokens,
-                    "estimated_cost": response.estimated_cost,
-                    "actual_cost": response.actual_cost,
-                },
-                "duration_ms": state.get("duration_ms", 0) + response.duration_ms,
-            }
-        except ValidationError as exc:
-            return {
-                "correction_attempts": attempts,
-                "needs_correction": True,
-                "error_code": "STRUCTURED_OUTPUT_ERROR",
-                "error_message": _error_summary(exc),
+                "usage": merged_usage,
+                "duration_ms": total_duration,
             }
         except AIError as exc:
             return {

@@ -70,3 +70,32 @@ def test_workspace_crud_flow(client):
     missing = client.get(f"/api/v1/workspaces/{workspace_id}", headers=headers)
     assert missing.status_code == 404
     assert missing.json()["error"]["code"] == "WORKSPACE_NOT_FOUND"
+
+
+def test_delete_workspace_cascades_agent_runs_and_usage(client, mock_factory):
+    token = _token(client)
+    headers = {"Authorization": f"Bearer {token}"}
+    ws = client.post("/api/v1/workspaces", json={"name": "With Runs"}, headers=headers).json()
+    niche = client.post(
+        f"/api/v1/workspaces/{ws['id']}/niches", json={"name": "Science"}, headers=headers
+    ).json()
+    gen = client.post(
+        "/api/v1/agents/ideas/generate",
+        json={
+            "workspace_id": ws["id"],
+            "niche_id": niche["id"],
+            "topic": "Black holes",
+            "target_audience": "Students",
+            "language": "English",
+            "tone": "Clear",
+            "number_of_ideas": 1,
+        },
+        headers=headers,
+        params={"background": False},
+    )
+    assert gen.status_code == 200
+    assert gen.json()["status"] == "succeeded"
+
+    deleted = client.delete(f"/api/v1/workspaces/{ws['id']}", headers=headers)
+    assert deleted.status_code == 204
+    assert client.get(f"/api/v1/workspaces/{ws['id']}", headers=headers).status_code == 404

@@ -15,6 +15,12 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     setTokenState(getToken());
     setReady(true);
+    const onUnauthorized = () => {
+      setTokenState(null);
+      setError("Session expired. Please sign in again.");
+    };
+    window.addEventListener("creatoros:unauthorized", onUnauthorized);
+    return () => window.removeEventListener("creatoros:unauthorized", onUnauthorized);
   }, []);
 
   async function submit() {

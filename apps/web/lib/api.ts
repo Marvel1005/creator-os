@@ -9,6 +9,11 @@ export function setToken(token: string): void {
   window.localStorage.setItem(TOKEN_KEY, token);
 }
 
+export function clearToken(): void {
+  if (typeof window === "undefined") return;
+  window.localStorage.removeItem(TOKEN_KEY);
+}
+
 export async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = getToken();
   const headers: Record<string, string> = {
@@ -18,6 +23,10 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
   if (token) headers.Authorization = `Bearer ${token}`;
   const response = await fetch(`/api/v1${path}`, { ...options, headers });
   if (!response.ok) {
+    if (response.status === 401 && typeof window !== "undefined") {
+      clearToken();
+      window.dispatchEvent(new Event("creatoros:unauthorized"));
+    }
     const body = await response.json().catch(() => ({}));
     throw new Error(body?.error?.message || `Request failed (${response.status})`);
   }
@@ -96,3 +105,11 @@ export type ContentIdea = {
 
 export type Workspace = { id: string; name: string; description: string | null };
 export type Niche = { id: string; workspace_id: string; name: string; is_active: boolean };
+export type UsageSummary = {
+  month_spend: number;
+  monthly_budget: number;
+  allow_paid_providers: boolean;
+  runs_today: number;
+  free_tier_daily_run_limit: number;
+  task_backend: string;
+};

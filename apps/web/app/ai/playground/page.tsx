@@ -36,26 +36,35 @@ function PlaygroundContent() {
   const [tone, setTone] = useState("Practical");
   const [count, setCount] = useState(3);
 
+  const [activeResult, setActiveResult] = useState<AgentResult | null>(null);
+
   const mutation = useMutation({
     mutationFn: (payload: Record<string, unknown>) =>
       apiFetch<AgentResult>("/agents/ideas/generate", {
         method: "POST",
         body: JSON.stringify(payload),
       }),
+    onSuccess: (data) => setActiveResult(data),
+  });
+  const retryMutation = useMutation({
+    mutationFn: (runId: string) =>
+      apiFetch<AgentResult>(`/agents/runs/${runId}/retry`, { method: "POST" }),
+    onSuccess: (data) => setActiveResult(data),
   });
   const runDetail = useQuery({
-    queryKey: ["agent-run", mutation.data?.run_id],
-    queryFn: () => apiFetch<Record<string, any>>(`/agents/runs/${mutation.data?.run_id}`),
-    enabled: Boolean(mutation.data?.run_id),
+    queryKey: ["agent-run", activeResult?.run_id],
+    queryFn: () => apiFetch<Record<string, any>>(`/agents/runs/${activeResult?.run_id}`),
+    enabled: Boolean(activeResult?.run_id),
     refetchInterval: (query) =>
-      ["queued", "running"].includes(String(query.state.data?.status || mutation.data?.status))
+      ["queued", "running"].includes(String(query.state.data?.status || activeResult?.status))
         ? 2000
         : false,
   });
 
-  const result = mutation.data;
+  const result = activeResult;
   const detailData = runDetail.data;
   const displayStatus = String(detailData?.status || result?.status || "idle");
+  const attemptCount = Number(detailData?.attempt ?? 1);
   const displayIdeas =
     (detailData?.output_payload as { ideas?: ContentIdea[] } | undefined)?.ideas ||
     result?.output?.ideas ||
@@ -227,6 +236,18 @@ function PlaygroundContent() {
                 <p>Duration: {Number(detailData?.duration_ms ?? result.duration_ms ?? 0)} ms</p>
                 {(detailData?.error_code || result.error_code) && (
                   <p className="text-red-400">{String(detailData?.error_code || result.error_code)}: {String(detailData?.error_message || result.error_message)}</p>
+                )}
+                {displayStatus === "failed" && attemptCount < 2 && (
+                  <button
+                    className="mt-2 rounded-md border border-zinc-700 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:border-zinc-500 disabled:opacity-40"
+                    onClick={() => retryMutation.mutate(result.run_id)}
+                    disabled={retryMutation.isPending}
+                  >
+                    {retryMutation.isPending ? "Retrying..." : "Retry failed run"}
+                  </button>
+                )}
+                {retryMutation.isError && (
+                  <p className="text-xs text-red-400">{retryMutation.error.message}</p>
                 )}
               </div>
             ) : (
