@@ -10,6 +10,14 @@ Phase 1 tables:
 - `workspaces`: id, name, description, owner_id FK → users.id, timestamps; unique (owner_id, name).
 - `niches`: id, workspace_id FK → workspaces.id, name, description, config (JSONB on PG / JSON on SQLite), is_active, timestamps.
 
+Phase 2 tables (migration `0002`):
+
+- `agent_runs`: workspace_id/niche_id FKs, agent_name, provider, model, status,
+  input_payload/output_payload (JSONB), error fields, token counts, estimated/actual
+  cost, duration, timestamps, attempt, retry_of_id.
+- `provider_usage`: provider, model, request_id, agent_run_id FK, token counts,
+  estimated/actual cost, duration, status, timestamp.
+
 ## Conventions
 
 - UUID primary keys.

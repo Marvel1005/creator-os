@@ -1,0 +1,112 @@
+from datetime import datetime, timezone
+
+from sqlalchemy.orm import Session
+
+from app.models.agent_run import AgentRun
+
+
+def create_run(
+    db: Session,
+    *,
+    workspace_id: str,
+    niche_id: str | None,
+    agent_name: str,
+    provider: str,
+    model: str,
+    input_payload: dict,
+    attempt: int = 1,
+    retry_of_id: str | None = None,
+) -> AgentRun:
+    run = AgentRun(
+        workspace_id=workspace_id,
+        niche_id=niche_id,
+        agent_name=agent_name,
+        provider=provider,
+        model=model,
+        status="running",
+        input_payload=input_payload,
+        attempt=attempt,
+        retry_of_id=retry_of_id,
+        started_at=datetime.now(timezone.utc),
+    )
+    db.add(run)
+    db.commit()
+    db.refresh(run)
+    return run
+
+
+def get_run(db: Session, run_id: str) -> AgentRun | None:
+    return db.query(AgentRun).filter(AgentRun.id == run_id).first()
+
+
+def list_runs(
+    db: Session, workspace_ids: list[str], limit: int = 50, offset: int = 0
+) -> list[AgentRun]:
+    if not workspace_ids:
+        return []
+    return (
+        db.query(AgentRun)
+        .filter(AgentRun.workspace_id.in_(workspace_ids))
+        .order_by(AgentRun.created_at.desc())
+        .limit(limit)
+        .offset(offset)
+        .all()
+    )
+
+
+def mark_running(db: Session, run: AgentRun) -> None:
+    run.status = "running"
+    run.error_code = None
+    run.error_message = None
+    run.started_at = datetime.now(timezone.utc)
+    run.completed_at = None
+    db.commit()
+    db.refresh(run)
+
+
+def finish_success(
+    db: Session,
+    run: AgentRun,
+    *,
+    output: dict,
+    usage: dict,
+    duration_ms: int,
+) -> AgentRun:
+    run.status = "succeeded"
+    run.output_payload = output
+    run.input_tokens = usage.get("input_tokens")
+    run.output_tokens = usage.get("output_tokens")
+    run.total_tokens = usage.get("total_tokens")
+    run.estimated_cost = usage.get("estimated_cost") if usage.get("estimated_cost") is not None else 0
+    run.actual_cost = usage.get("actual_cost")
+    run.duration_ms = duration_ms
+    run.completed_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(run)
+    return run
+
+
+def finish_failure(
+    db: Session,
+    run: AgentRun,
+    *,
+    error_code: str,
+    error_message: str,
+    usage: dict | None = None,
+    duration_ms: int = 0,
+) -> AgentRun:
+    run.status = "failed"
+    run.error_code = error_code[:100]
+    run.error_message = error_message[:1000]
+    run.output_payload = None
+    run.duration_ms = duration_ms
+    run.completed_at = datetime.now(timezone.utc)
+    if usage:
+        run.input_tokens = usage.get("input_tokens")
+        run.output_tokens = usage.get("output_tokens")
+        run.total_tokens = usage.get("total_tokens")
+        run.estimated_cost = usage.get("estimated_cost") or 0
+        run.actual_cost = usage.get("actual_cost")
+    db.commit()
+    db.refresh(run)
+    return run

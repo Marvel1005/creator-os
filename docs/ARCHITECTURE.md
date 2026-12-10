@@ -30,6 +30,25 @@ infra/               docker-compose.yml, Dockerfiles, env examples
 docs/                product/engineering documentation
 ```
 
+## Phase 2 additions
+
+```
+apps/api/app/ai/
+  providers/   base + factory + ollama / gemini / mock adapters
+  schemas/     normalized responses, idea request/result schemas
+  graphs/      idea_generation_graph (validate → prompt → LLM → validate → correct → persist)
+  services/    llm_service (budget + usage), agent_service (run lifecycle), usage_service
+  prompts/     idea_generation.py (injection-resistant, delimited user data)
+  utils/       retry.py, cost.py (configurable pricing registry)
+app/repositories/agent_run_repository.py
+app/api/v1/routes/{ai,agents}.py
+apps/web/app/ai/{settings,playground}/page.tsx
+```
+
+The graph never writes to the database directly — persistence is an application
+service callback. There is no LangGraph checkpointer: `agent_runs` is the single
+execution history.
+
 ## Architectural rules (Phase 1)
 
 1. Business logic lives in services, not route handlers.

@@ -3,7 +3,7 @@
 ## Phase 1 — Core foundation ✅ (in progress)
 - Project structure, Docker Compose, PostgreSQL, Redis, FastAPI, Next.js, SQLAlchemy, Alembic, health checks, basic auth, workspace CRUD, niche CRUD, error handling, initial tests.
 
-## Phase 2 — AI foundation
+## Phase 2 — AI foundation ✅
 - LLM provider abstraction, Ollama, optional Gemini, LangGraph orchestration, agent run tracking, structured outputs, cost tracking.
 
 ## Phase 3 — Discovery and research

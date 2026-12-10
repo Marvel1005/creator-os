@@ -23,9 +23,10 @@ Behavioral guidelines for work on this repository (adapted from Andrej Karpathy'
 Backend (from `apps/api`):
 
 ```bash
-python -m pytest
+python -m pytest                    # use the D-drive .venv interpreter
 python -m uvicorn app.main:app --reload
 alembic upgrade head
+alembic upgrade head --sql          # offline migration validation
 ```
 
 Frontend (from `apps/web`):

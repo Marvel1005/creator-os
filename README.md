@@ -7,7 +7,7 @@ publishes to YouTube and Instagram, then learns from analytics.
 
 ## Current status
 
-Phase 1 — Core foundation. The repository is under active incremental development.
+OS after Phase 2 — AI foundation. The repository is under active incremental development.
 
 Implemented in Phase 1:
 
@@ -15,6 +15,16 @@ Implemented in Phase 1:
   and niche CRUD, structured API error handling.
 - SQLAlchemy models + Alembic migrations for users, workspaces and niches.
 - Next.js frontend skeleton (`apps/web`) with a dark editorial dashboard shell.
+
+Implemented in Phase 2:
+
+- Provider-independent LLM interface with Ollama, optional Gemini and deterministic
+  mock adapters; normalized responses, retries, timeouts and secret redaction.
+- LangGraph `idea_generation_graph` with strict Pydantic output validation and one
+  bounded correction attempt.
+- Persisted `agent_runs` and `provider_usage` records (migration `0002`), workspace
+  isolation, budget gates, and 6 AI/agent API endpoints.
+- Frontend AI settings and playground pages using real backend data.
 
 Not yet implemented (later phases):
 

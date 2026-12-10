@@ -6,7 +6,10 @@ from fastapi.responses import JSONResponse
 from app.api.v1.auth import router as auth_router
 from app.api.v1.health import router as health_router
 from app.api.v1.niches import router as niches_router
+from app.api.v1.routes.ai import router as ai_router
+from app.api.v1.routes.agents import router as agents_router
 from app.api.v1.workspaces import router as workspaces_router
+from app.ai.exceptions import AIError
 from app.config import settings
 from app.errors import APIError
 
@@ -35,6 +38,14 @@ async def api_error_handler(request, exc: APIError):
     )
 
 
+@app.exception_handler(AIError)
+async def ai_error_handler(request, exc: AIError):
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"error": {"code": exc.code, "message": exc.message, "details": exc.details}},
+    )
+
+
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request, exc: RequestValidationError):
     return JSONResponse(
@@ -53,3 +64,5 @@ app.include_router(health_router, prefix="/api/v1")
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(workspaces_router, prefix="/api/v1")
 app.include_router(niches_router, prefix="/api/v1")
+app.include_router(ai_router, prefix="/api/v1")
+app.include_router(agents_router, prefix="/api/v1")

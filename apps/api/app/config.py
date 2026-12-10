@@ -12,6 +12,24 @@ class Settings(BaseSettings):
 
     default_timezone: str = "Asia/Kolkata"
 
+    # Phase 2 — AI foundation
+    llm_provider: str = "ollama"
+    ollama_base_url: str = "http://localhost:11434"
+    ollama_model: str = "llama3.2"
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-4-hydrogen"
+    llm_timeout_seconds: int = 60
+    llm_max_correction_attempts: int = 1
+    llm_provider_retries: int = 1
+    llm_max_prompt_chars: int = 8000
+    allow_paid_providers: bool = False
+    monthly_budget: float = 0.0
+    max_cost_per_run: float = 0.0
+    gemini_input_price_per_mtok: float = 1.5
+    gemini_output_price_per_mtok: float = 7.5
+    pricing_verified_at: str = "2026-12-10"
+    pricing_source_url: str = "https://ai.google.dev/gemini-api/docs/pricing"
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

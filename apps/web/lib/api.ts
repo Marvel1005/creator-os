@@ -1,0 +1,97 @@
+export const TOKEN_KEY = "creatoros_token";
+
+export function getToken(): string | null {
+  if (typeof window === "undefined") return null;
+  return window.localStorage.getItem(TOKEN_KEY);
+}
+
+export function setToken(token: string): void {
+  window.localStorage.setItem(TOKEN_KEY, token);
+}
+
+export async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const token = getToken();
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...((options.headers as Record<string, string>) || {}),
+  };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const response = await fetch(`/api/v1${path}`, { ...options, headers });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw new Error(body?.error?.message || `Request failed (${response.status})`);
+  }
+  return response.json() as Promise<T>;
+}
+
+export type ProviderCapabilityInfo = {
+  structured_output: boolean;
+  system_messages: boolean;
+  streaming: boolean;
+  local: boolean;
+  paid: boolean;
+};
+
+export type ProviderStatus = {
+  name: string;
+  configured: boolean;
+  enabled: boolean;
+  status: "operational" | "disconnected" | "unconfigured" | "disabled" | "configured_unverified";
+  capabilities: ProviderCapabilityInfo;
+  models: string[];
+  detail: string;
+};
+
+export type OllamaStatus = {
+  connected: boolean;
+  models: string[];
+  detail: string;
+};
+
+export type AgentRunSummary = {
+  id: string;
+  workspace_id: string;
+  niche_id: string | null;
+  agent_name: string;
+  status: string;
+  provider: string;
+  model: string;
+  error_code: string | null;
+  estimated_cost: number;
+  duration_ms: number;
+  created_at: string | null;
+  attempt: number;
+};
+
+export type AgentResult = {
+  run_id: string;
+  agent_name: string;
+  status: "running" | "succeeded" | "failed";
+  output: { ideas: ContentIdea[] } | null;
+  error_code: string | null;
+  error_message: string | null;
+  provider: string;
+  model: string;
+  input_tokens: number | null;
+  output_tokens: number | null;
+  total_tokens: number | null;
+  estimated_cost: number | null;
+  actual_cost: number | null;
+  duration_ms: number | null;
+};
+
+export type ContentIdea = {
+  title: string;
+  hook: string;
+  description: string;
+  target_audience: string;
+  content_angle: string;
+  suggested_format: string;
+  estimated_duration_seconds: number;
+  platform_suggestions: string[];
+  originality_considerations: string;
+  verification_status: string;
+};
+
+export type Workspace = { id: string; name: string; description: string | null };
+export type Niche = { id: string; workspace_id: string; name: string; is_active: boolean };
