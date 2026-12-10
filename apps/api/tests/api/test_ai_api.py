@@ -82,6 +82,7 @@ def test_generate_ideas_and_retrieve_runs(client, mock_factory):
         "/api/v1/agents/ideas/generate",
         json=_generate_payload(workspace_id, niche_id),
         headers=headers,
+        params={"background": False},
     )
     assert response.status_code == 200
     body = response.json()
@@ -109,13 +110,16 @@ def test_retry_failed_run_via_api(client, mock_factory):
         "/api/v1/agents/ideas/generate",
         json=_generate_payload(workspace_id, niche_id),
         headers=headers,
+        params={"background": False},
     )
     assert failed.status_code == 200
     assert failed.json()["status"] == "failed"
 
     mock_factory["provider"] = MockLLMProvider()
     retried = client.post(
-        f"/api/v1/agents/runs/{failed.json()['run_id']}/retry", headers=headers
+        f"/api/v1/agents/runs/{failed.json()['run_id']}/retry",
+        headers=headers,
+        params={"background": False},
     )
     assert retried.status_code == 200
     assert retried.json()["status"] == "succeeded"
@@ -129,6 +133,7 @@ def test_workspace_isolation(client, mock_factory):
         "/api/v1/agents/ideas/generate",
         json=_generate_payload(workspace_id, niche_id),
         headers={"Authorization": f"Bearer {owner_token}"},
+        params={"background": False},
     )
     assert generated.status_code == 200
     run_id = generated.json()["run_id"]

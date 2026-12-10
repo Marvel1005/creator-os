@@ -16,6 +16,9 @@ def create_run(
     input_payload: dict,
     attempt: int = 1,
     retry_of_id: str | None = None,
+    status: str = "running",
+    idempotency_key: str | None = None,
+    celery_task_id: str | None = None,
 ) -> AgentRun:
     run = AgentRun(
         workspace_id=workspace_id,
@@ -23,10 +26,12 @@ def create_run(
         agent_name=agent_name,
         provider=provider,
         model=model,
-        status="running",
+        status=status,
         input_payload=input_payload,
         attempt=attempt,
         retry_of_id=retry_of_id,
+        idempotency_key=idempotency_key,
+        celery_task_id=celery_task_id,
         started_at=datetime.now(timezone.utc),
     )
     db.add(run)
@@ -37,6 +42,22 @@ def create_run(
 
 def get_run(db: Session, run_id: str) -> AgentRun | None:
     return db.query(AgentRun).filter(AgentRun.id == run_id).first()
+
+
+def get_recent_by_idempotency_key(
+    db: Session, workspace_id: str, key: str, since
+) -> AgentRun | None:
+    return (
+        db.query(AgentRun)
+        .filter(
+            AgentRun.workspace_id == workspace_id,
+            AgentRun.idempotency_key == key,
+            AgentRun.created_at >= since,
+            AgentRun.status.in_(["queued", "running", "succeeded"]),
+        )
+        .order_by(AgentRun.created_at.desc())
+        .first()
+    )
 
 
 def list_runs(

@@ -6,6 +6,7 @@ import AuthGate from "@/components/AuthGate";
 import {
   apiFetch,
   type AgentResult,
+  type ContentIdea,
   type Niche,
   type ProviderStatus,
   type Workspace,
@@ -44,9 +45,25 @@ function PlaygroundContent() {
   });
   const runDetail = useQuery({
     queryKey: ["agent-run", mutation.data?.run_id],
-    queryFn: () => apiFetch<Record<string, unknown>>(`/agents/runs/${mutation.data?.run_id}`),
+    queryFn: () => apiFetch<Record<string, any>>(`/agents/runs/${mutation.data?.run_id}`),
     enabled: Boolean(mutation.data?.run_id),
+    refetchInterval: (query) =>
+      ["queued", "running"].includes(String(query.state.data?.status || mutation.data?.status))
+        ? 2000
+        : false,
   });
+
+  const result = mutation.data;
+  const detailData = runDetail.data;
+  const displayStatus = String(detailData?.status || result?.status || "idle");
+  const displayIdeas =
+    (detailData?.output_payload as { ideas?: ContentIdea[] } | undefined)?.ideas ||
+    result?.output?.ideas ||
+    [];
+  const displayTokens = {
+    input: detailData?.input_tokens ?? result?.input_tokens ?? null,
+    output: detailData?.output_tokens ?? result?.output_tokens ?? null,
+  };
 
   const availableProviders = (providers.data || []).filter(
     (p) => p.status === "operational" || p.status === "configured_unverified"
@@ -69,8 +86,6 @@ function PlaygroundContent() {
       model,
     });
   }
-
-  const result = mutation.data;
 
   return (
     <main className="mx-auto max-w-5xl px-6 py-12">
@@ -203,13 +218,16 @@ function PlaygroundContent() {
             <h2 className="text-sm font-medium uppercase tracking-wide text-zinc-500">Execution</h2>
             {result ? (
               <div className="mt-3 space-y-1 text-sm">
-                <p>Status: <span className={result.status === "succeeded" ? "text-emerald-400" : "text-red-400"}>{result.status}</span></p>
+                <p>Status: <span className={displayStatus === "succeeded" ? "text-emerald-400" : displayStatus === "failed" ? "text-red-400" : "text-amber-400"}>{displayStatus}</span></p>
                 <p>Run: <code className="text-xs text-zinc-400">{result.run_id}</code></p>
+                <p>Task: <code className="text-xs text-zinc-400">{result.task_id || detailData?.celery_task_id || "not assigned"}</code></p>
                 <p>Provider: {result.provider} / {result.model}</p>
-                <p>Tokens: {result.input_tokens ?? "?"} in / {result.output_tokens ?? "?"} out</p>
-                <p>Cost: ${Number(result.estimated_cost ?? 0).toFixed(6)} estimated</p>
-                <p>Duration: {result.duration_ms ?? 0} ms</p>
-                {result.error_code && <p className="text-red-400">{result.error_code}: {result.error_message}</p>}
+                <p>Tokens: {displayTokens.input ?? "?"} in / {displayTokens.output ?? "?"} out</p>
+                <p>Cost: ${Number(detailData?.estimated_cost ?? result.estimated_cost ?? 0).toFixed(6)} estimated</p>
+                <p>Duration: {Number(detailData?.duration_ms ?? result.duration_ms ?? 0)} ms</p>
+                {(detailData?.error_code || result.error_code) && (
+                  <p className="text-red-400">{String(detailData?.error_code || result.error_code)}: {String(detailData?.error_message || result.error_message)}</p>
+                )}
               </div>
             ) : (
               <p className="mt-3 text-sm text-zinc-500">No execution yet.</p>
@@ -217,11 +235,11 @@ function PlaygroundContent() {
           </div>
           {runDetail.data && (
             <div className="rounded-lg border border-zinc-800 p-5 text-xs text-zinc-500">
-              Persisted run: status {String(runDetail.data.status)}, attempt {String(runDetail.data.attempt)}
+              Persisted run: status {displayStatus}, attempt {String(detailData?.attempt ?? 1)}
             </div>
           )}
           <div className="space-y-3">
-            {(result?.output?.ideas || []).map((idea, index) => (
+            {(displayIdeas || []).map((idea, index) => (
               <article key={index} className="rounded-lg border border-zinc-800 p-5">
                 <h3 className="font-medium">{idea.title}</h3>
                 <p className="mt-2 text-sm text-zinc-400">Hook: {idea.hook}</p>

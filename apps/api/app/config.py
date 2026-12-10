@@ -25,6 +25,16 @@ class Settings(BaseSettings):
     allow_paid_providers: bool = False
     monthly_budget: float = 0.0
     max_cost_per_run: float = 0.0
+
+    # Phase 2.5 — background workers and rate limiting
+    celery_broker_url: str = "redis://localhost:6379/2"
+    celery_result_backend: str = "redis://localhost:6379/3"
+    worker_task_time_limit: int = 180
+    worker_soft_time_limit: int = 150
+    idempotency_window_seconds: int = 3600
+    rate_limit_enabled: bool = True
+    rate_limit_per_minute: int = 60
+    rate_limit_window_seconds: int = 60
     gemini_input_price_per_mtok: float = 1.5
     gemini_output_price_per_mtok: float = 7.5
     pricing_verified_at: str = "2026-12-10"

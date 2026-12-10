@@ -3,6 +3,7 @@ from fastapi.testclient import TestClient
 
 from app.ai.providers.factory import get_provider_factory
 from app.ai.providers.mock import MockLLMProvider
+from app.config import settings
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -43,6 +44,12 @@ def db():
 @pytest.fixture()
 def client(db) -> TestClient:
     return TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def disable_rate_limit(monkeypatch):
+    """Unit tests exercise rate limiting separately with a controlled Redis client."""
+    monkeypatch.setattr(settings, "rate_limit_enabled", False)
 
 
 @pytest.fixture()

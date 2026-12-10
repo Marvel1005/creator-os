@@ -5,7 +5,8 @@ from sqlalchemy import engine_from_config, pool
 
 from app.config import settings
 
-config = context.config.set_main_option("sqlalchemy.url", settings.database_url)
+config = context.config
+config.set_main_option("sqlalchemy.url", settings.database_url)
 
 
 def run_migrations_offline() -> None:

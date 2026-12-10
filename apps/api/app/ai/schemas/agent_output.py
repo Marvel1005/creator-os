@@ -18,8 +18,9 @@ class IdeaGenerationRequest(BaseModel):
 class AgentResult(BaseModel):
     run_id: str
     agent_name: str
-    status: Literal["running", "succeeded", "failed"]
+    status: Literal["queued", "running", "succeeded", "failed"]
     output: dict[str, Any] | None = None
+    task_id: str | None = None
     error_code: str | None = None
     error_message: str | None = None
     provider: str

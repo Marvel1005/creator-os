@@ -7,7 +7,7 @@ services:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: creatoros
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -19,8 +19,9 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -38,9 +39,18 @@ services:
       SECRET_KEY: dev-secret-change-me
       DATABASE_URL: postgresql+psycopg://postgres:postgres@postgres:5432/creatoros
       REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/2
+      CELERY_RESULT_BACKEND: redis://redis:6379/3
+      OLLAMA_BASE_URL: http://host.docker.internal:11434
+      OLLAMA_MODEL: qwen2.5:0.5b
+      LLM_PROVIDER: ollama
+      ALLOW_PAID_PROVIDERS: "false"
+      MONTHLY_BUDGET: "0"
       DEFAULT_TIMEZONE: Asia/Kolkata
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       postgres:
         condition: service_healthy
@@ -48,14 +58,55 @@ services:
         condition: service_healthy
     volumes:
       - ./storage:/app/storage
+    healthcheck:
+      test: ["CMD", "python", "-c", "import httpx; httpx.get('http://127.0.0.1:8000/api/v1/health', timeout=3).raise_for_status()"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  worker:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    command: >-
+      celery -A app.workers.celery_app:celery_app worker
+      --loglevel=info --queues=ai,celery --concurrency=2
+    environment:
+      APP_ENV: development
+      SECRET_KEY: dev-secret-change-me
+      DATABASE_URL: postgresql+psycopg://postgres:postgres@postgres:5432/creatoros
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/2
+      CELERY_RESULT_BACKEND: redis://redis:6379/3
+      OLLAMA_BASE_URL: http://host.docker.internal:11434
+      OLLAMA_MODEL: qwen2.5:0.5b
+      LLM_PROVIDER: ollama
+      ALLOW_PAID_PROVIDERS: "false"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./storage:/app/storage
+    healthcheck:
+      test: ["CMD", "python", "-c", "from app.workers.celery_app import celery_app; import sys; sys.exit(0 if celery_app.control.inspect(timeout=2).ping() else 1)"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
 
   web:
     build:
       context: ./apps/web
       dockerfile: Dockerfile
     restart: unless-stopped
+    environment:
+      API_PROXY_TARGET: http://api:8000
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     depends_on:
       - api
 

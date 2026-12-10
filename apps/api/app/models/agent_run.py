@@ -45,3 +45,5 @@ class AgentRun(Base):
     )
     attempt = Column(Integer, nullable=False, default=1)
     retry_of_id = Column("retry_of_id", String(36), nullable=True)
+    idempotency_key = Column("idempotency_key", String(64), nullable=True, index=True)
+    celery_task_id = Column("celery_task_id", String(36), nullable=True)

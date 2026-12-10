@@ -66,8 +66,9 @@ export type AgentRunSummary = {
 export type AgentResult = {
   run_id: string;
   agent_name: string;
-  status: "running" | "succeeded" | "failed";
+  status: "queued" | "running" | "succeeded" | "failed";
   output: { ideas: ContentIdea[] } | null;
+  task_id: string | null;
   error_code: string | null;
   error_message: string | null;
   provider: string;
