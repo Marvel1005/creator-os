@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 const links = [
+  { href: "/ai/discovery", title: "Discovery & research", description: "Discover niche topics and verify claims" },
   { href: "/ai/settings", title: "AI settings", description: "Provider status, models and usage" },
   { href: "/ai/playground", title: "AI playground", description: "Generate structured content ideas" },
 ];

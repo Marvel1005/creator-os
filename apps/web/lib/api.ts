@@ -103,6 +103,64 @@ export type ContentIdea = {
   verification_status: string;
 };
 
+export type DiscoveredTopic = {
+  id: string;
+  workspace_id: string;
+  niche_id: string;
+  title: string;
+  description: string | null;
+  content_angle: string | null;
+  suggested_format: string | null;
+  target_audience: string | null;
+  potential_hook: string | null;
+  why_relevant: string | null;
+  research_status: string;
+  topic_status: string;
+  opportunity_score: number | null;
+  score_factors: Record<string, unknown> | null;
+  source_keywords: string[] | null;
+  created_at: string | null;
+  updated_at: string | null;
+};
+
+export type ResearchSource = {
+  id: string;
+  url: string;
+  title: string | null;
+  publisher: string | null;
+  retrieved_from: string;
+  access_status: string | null;
+  content_excerpt: string | null;
+};
+
+export type ResearchClaim = {
+  id: string;
+  claim_text: string;
+  claim_type: string;
+  confidence: string | null;
+  verification_note: string | null;
+};
+
+export type ResearchReport = {
+  id: string;
+  workspace_id: string;
+  niche_id: string;
+  topic_id: string;
+  research_question: string | null;
+  topic_overview: string | null;
+  key_findings: string[] | null;
+  knowledge_gaps: string[] | null;
+  conflicting_information: string[] | null;
+  research_confidence: string | null;
+  coverage_limitation: string | null;
+  status: "queued" | "running" | "succeeded" | "failed";
+  error_code: string | null;
+  error_message: string | null;
+  attempt: number;
+  sources: ResearchSource[];
+  claims: ResearchClaim[];
+};
+
 export type Workspace = { id: string; name: string; description: string | null };
 export type Niche = { id: string; workspace_id: string; name: string; is_active: boolean };
 export type UsageSummary = {
