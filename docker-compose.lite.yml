@@ -14,6 +14,9 @@ services:
       TASK_BACKEND: local
       LOCAL_WORKER_THREADS: "2"
       RATE_LIMIT_FAIL_OPEN: "true"
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:0.5b}
+      LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-120}
       LLM_PROVIDER: ${LLM_PROVIDER:-groq}
       LLM_FALLBACK_PROVIDERS: ${LLM_FALLBACK_PROVIDERS:-openrouter,cerebras,gemini}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
@@ -25,6 +28,8 @@ services:
       MONTHLY_BUDGET: "0"
       FREE_TIER_DAILY_RUN_LIMIT: ${FREE_TIER_DAILY_RUN_LIMIT:-50}
       DEFAULT_TIMEZONE: Asia/Kolkata
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "127.0.0.1:8000:8000"
     volumes:

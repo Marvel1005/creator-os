@@ -29,7 +29,7 @@ from app.ai.studio.grounding import (
     compute_chapters_from_sections,
     evaluate_script_grounding,
 )
-from app.ai.studio.platform_rules import clamp_duration_for_platform, get_platform_rule
+from app.ai.studio.platform_rules import FORMAT_LABELS, clamp_duration_for_platform, get_platform_rule
 from app.ai.studio.prompts import (
     build_hooks_prompt,
     build_metadata_prompt,
@@ -209,6 +209,20 @@ def _parse_and_validate_output(
     return parsed
 
 
+_TRUNCATION_MARKERS = ("length", "max_tokens", "max_output_tokens")
+
+
+def _truncation_error(response) -> ValueError | None:
+    """Turn provider truncation into a clear, correctable validation failure."""
+    reason = (response.finish_reason or "").lower()
+    if any(marker in reason for marker in _TRUNCATION_MARKERS):
+        return ValueError(
+            f"Provider output was truncated (finish_reason={response.finish_reason}); "
+            "raise the output token limit or request a smaller result"
+        )
+    return None
+
+
 def _execute_structured_llm(
     db: Session,
     *,
@@ -273,6 +287,9 @@ def _execute_structured_llm(
             current_content = response.content
             parsed: BaseModel | None = None
             try:
+                truncation = _truncation_error(response)
+                if truncation is not None:
+                    raise truncation
                 parsed = _parse_and_validate_output(current_content, output_schema, validator_cb)
             except (ValidationError, ValueError) as exc:
                 last_val_err: Exception = exc
@@ -296,6 +313,9 @@ def _execute_structured_llm(
                     total_duration += corr_resp.duration_ms
                     current_content = corr_resp.content
                     try:
+                        truncation = _truncation_error(corr_resp)
+                        if truncation is not None:
+                            raise truncation
                         parsed = _parse_and_validate_output(current_content, output_schema, validator_cb)
                         break
                     except (ValidationError, ValueError) as exc2:
@@ -1125,6 +1145,117 @@ def recover_stale_scripts(db: Session) -> int:
     return count
 
 
+def _is_placeholder_text(value: str | None) -> bool:
+    text = str(value or "").strip()
+    lower = text.lower()
+    if lower in {"", "str", "string", "...", "placeholder", "tbd"} or lower.startswith("str."):
+        return True
+    if text.startswith("<") and text.endswith(">") and len(text) < 80:
+        return True
+    return False
+
+
+def _validate_storyboard_output(parsed_obj: BaseModel, *, section_count: int) -> None:
+    sb_out: StoryboardOutput = parsed_obj  # type: ignore[assignment]
+    min_scenes = max(1, min(section_count, 2))
+    if len(sb_out.scenes) < min_scenes:
+        raise ValueError(
+            f"Storyboard must cover script sections with at least {min_scenes} scenes, got {len(sb_out.scenes)}"
+        )
+    for idx, sc in enumerate(sb_out.scenes, start=1):
+        if (
+            _is_placeholder_text(sc.scene_purpose)
+            or _is_placeholder_text(sc.visual_concept)
+            or _is_placeholder_text(sc.narration_excerpt)
+        ):
+            raise ValueError(
+                f"Scene {idx} contains placeholder text; write concrete visual storyboard instructions"
+            )
+
+
+def _validate_metadata_output(parsed_obj: BaseModel) -> None:
+    meta_out: PlatformMetadataOutput = parsed_obj  # type: ignore[assignment]
+    if _is_placeholder_text(meta_out.description):
+        raise ValueError("Metadata description cannot be placeholder text")
+    if any(_is_placeholder_text(t) for t in meta_out.title_options):
+        raise ValueError("Metadata title_options cannot contain placeholder text")
+    if any(_is_placeholder_text(c) for c in meta_out.captions):
+        raise ValueError("Metadata captions cannot contain placeholder text")
+
+
+def _validate_generated_script(
+    parsed_obj: BaseModel,
+    *,
+    rule,
+    target_duration_seconds: int,
+    supported_claim_ids: set[str],
+    valid_source_ids: set[str],
+) -> None:
+    out: ScriptGenerationOutput = parsed_obj  # type: ignore[assignment]
+    if _is_placeholder_text(out.title):
+        raise ValueError("Script title cannot be a placeholder token like 'str'")
+    if len(out.sections) < rule.min_sections:
+        expected_flow = ", ".join(rule.expected_section_flow[: rule.min_sections])
+        raise ValueError(
+            f"Script for {rule.label} requires at least {rule.min_sections} distinct sections "
+            f"(recommended: {expected_flow}), got {len(out.sections)}"
+        )
+
+    total_words = 0
+    planned_seconds = 0
+    matched_supported: set[str] = set()
+    matched_sources: set[str] = set()
+
+    for idx, sec in enumerate(out.sections, start=1):
+        if (
+            _is_placeholder_text(sec.heading)
+            or _is_placeholder_text(sec.narration_text)
+            or _is_placeholder_text(sec.visual_direction)
+        ):
+            raise ValueError(
+                f"Section {idx} contains placeholder text ('str'/'...'); write real script content"
+            )
+        sec_words = len(sec.narration_text.split())
+        if sec_words < 4:
+            raise ValueError(f"Section {idx} narration is too brief ({sec_words} words); write complete sentences")
+        total_words += sec_words
+        planned_seconds += int(sec.estimated_duration_seconds)
+        for cid in sec.claim_ids:
+            if str(cid) in supported_claim_ids:
+                matched_supported.add(str(cid))
+        for sid in sec.source_ids:
+            if str(sid) in valid_source_ids:
+                matched_sources.add(str(sid))
+
+    min_words = max(25, min(75, int(target_duration_seconds * 0.5)))
+    if total_words < min_words:
+        raise ValueError(
+            f"Script narration is too short ({total_words} words) for a {target_duration_seconds}s target; "
+            f"write at least {min_words} words across {rule.min_sections}+ sections"
+        )
+
+    min_planned = max(15, int(target_duration_seconds * 0.4))
+    max_planned = max(target_duration_seconds + 60, int(target_duration_seconds * 2.2))
+    if planned_seconds < min_planned or planned_seconds > max_planned:
+        raise ValueError(
+            f"Total section durations ({planned_seconds}s) do not fit {target_duration_seconds}s target "
+            f"(expected {min_planned}s-{max_planned}s)"
+        )
+
+    if supported_claim_ids and not matched_supported:
+        sample_claims = ", ".join(sorted(supported_claim_ids)[:5])
+        raise ValueError(
+            "Factual script sections must cite at least one valid supported claim_id from the research report "
+            f"(allowed: {sample_claims})"
+        )
+    if valid_source_ids and not matched_sources:
+        sample_sources = ", ".join(sorted(valid_source_ids)[:5])
+        raise ValueError(
+            "Factual script sections must cite at least one valid source_id from the research report "
+            f"(allowed: {sample_sources})"
+        )
+
+
 def execute_script(
     db: Session, script_id: str, user_id: str, provider_factory, cfg=settings
 ) -> dict:
@@ -1169,10 +1300,28 @@ def execute_script(
         )
         hook_text = (script.chosen_hook or {}).get("hook_text")
         research_context = build_research_context_text(report, sources, claims)
+        supported_claim_ids_list = [str(c.id) for c in claims if c.claim_type == "supported"]
+        valid_source_ids_list = [str(s.id) for s in sources]
+        supported_claim_set = set(supported_claim_ids_list)
+        valid_source_set = set(valid_source_ids_list)
+        rule = get_platform_rule(script.platform)
+
         payload = dict(script.input_payload or {})
+        payload.setdefault("platform", script.platform)
+        payload.setdefault("target_duration_seconds", script.target_duration_seconds)
         messages = build_script_prompt(
-            payload, strat_summary, hook_text, topic.title, research_context
+            payload,
+            strat_summary,
+            hook_text,
+            topic.title,
+            research_context,
+            supported_claim_ids=supported_claim_ids_list,
+            valid_source_ids=valid_source_ids_list,
         )
+        script_schema = copy.deepcopy(ScriptGenerationOutput.model_json_schema())
+        if "sections" in script_schema.get("properties", {}):
+            script_schema["properties"]["sections"]["minItems"] = rule.min_sections
+
         parsed, run = _execute_structured_llm(
             db,
             workspace_id=script.workspace_id,
@@ -1185,6 +1334,14 @@ def execute_script(
             input_payload=payload,
             provider_factory=provider_factory,
             cfg=cfg,
+            schema_override=script_schema,
+            validator_cb=lambda obj: _validate_generated_script(
+                obj,
+                rule=rule,
+                target_duration_seconds=int(script.target_duration_seconds),
+                supported_claim_ids=supported_claim_set,
+                valid_source_ids=valid_source_set,
+            ),
         )
         out: ScriptGenerationOutput = parsed  # type: ignore[assignment]
         raw_sections = []
@@ -1474,6 +1631,10 @@ def generate_storyboard(
 
     valid_section_ids = [str(s.get("section_id")) for s in sections]
     messages = build_storyboard_prompt(script.title, script.platform, sections)
+    sb_schema = copy.deepcopy(StoryboardOutput.model_json_schema())
+    min_scenes = max(1, min(len(sections), 2))
+    if "scenes" in sb_schema.get("properties", {}):
+        sb_schema["properties"]["scenes"]["minItems"] = max(1, min(len(sections), 3))
     parsed, _run = _execute_structured_llm(
         db,
         workspace_id=script.workspace_id,
@@ -1486,6 +1647,8 @@ def generate_storyboard(
         input_payload={"script_id": script.id, "version": script.current_version_number},
         provider_factory=provider_factory,
         cfg=cfg,
+        schema_override=sb_schema,
+        validator_cb=lambda obj: _validate_storyboard_output(obj, section_count=len(sections)),
     )
     sb_out: StoryboardOutput = parsed  # type: ignore[assignment]
 
@@ -1657,6 +1820,7 @@ def generate_metadata(
         input_payload={"script_id": script.id, "platform": script.platform},
         provider_factory=provider_factory,
         cfg=cfg,
+        validator_cb=_validate_metadata_output,
     )
     meta_out: PlatformMetadataOutput = parsed  # type: ignore[assignment]
     chapters = compute_chapters_from_sections(script.platform, sections)

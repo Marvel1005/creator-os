@@ -146,8 +146,8 @@ def test_studio_end_to_end_api_and_isolation(client, db, mock_factory):
                 "section_id": "sec_1",
                 "section_type": "hook",
                 "heading": "Hook",
-                "narration_text": "Run neural networks on a $2 chip.",
-                "estimated_duration_seconds": 15,
+                "narration_text": "Run neural networks on a $2 microcontroller chip with no cloud connection at all.",
+                "estimated_duration_seconds": 25,
                 "visual_direction": "Close-up of microcontroller",
                 "on_screen_text": "AI on $2 Chip",
                 "transition_instructions": "Cut",
@@ -159,13 +159,31 @@ def test_studio_end_to_end_api_and_isolation(client, db, mock_factory):
                 "section_id": "sec_2",
                 "section_type": "main_content",
                 "heading": "Quantization",
-                "narration_text": "TinyML uses quantized models on low-power microcontrollers.",
-                "estimated_duration_seconds": 120,
+                "narration_text": (
+                    "TinyML uses quantized neural networks on low-power microcontrollers by shrinking floating-point "
+                    "weights into compact 8-bit integers, allowing inference to fit inside kilobytes of SRAM while "
+                    "extending battery life across sensors, wearables, and industrial edge monitors without sacrificing "
+                    "classification accuracy on audio, vibration, and gesture workloads."
+                ),
+                "estimated_duration_seconds": 180,
                 "visual_direction": "Memory footprint chart",
                 "on_screen_text": "Int8 Quantization",
                 "transition_instructions": "Fade",
                 "claim_ids": [claim_id],
                 "source_ids": [source_id],
+                "editing_notes": "",
+            },
+            {
+                "section_id": "sec_3",
+                "section_type": "cta",
+                "heading": "Next Steps",
+                "narration_text": "Try deploying a small wake-word model onto a dev board this week and share your results.",
+                "estimated_duration_seconds": 35,
+                "visual_direction": "Board demo and end card",
+                "on_screen_text": "Build with TinyML",
+                "transition_instructions": "Fade out",
+                "claim_ids": [],
+                "source_ids": [],
                 "editing_notes": "",
             },
         ],
@@ -220,7 +238,7 @@ def test_studio_end_to_end_api_and_isolation(client, db, mock_factory):
     )
     assert restored.status_code == 200
     assert restored.json()["current_version_number"] == 3
-    assert restored.json()["sections"][0]["narration_text"] == "Run neural networks on a $2 chip."
+    assert restored.json()["sections"][0]["narration_text"].startswith("Run neural networks on a $2 microcontroller chip")
 
     # 5. Generate storyboard & metadata
     mock_factory["provider"] = MockLLMProvider()
@@ -230,7 +248,7 @@ def test_studio_end_to_end_api_and_isolation(client, db, mock_factory):
 
     meta = client.post(f"/api/v1/studio/scripts/{script_id}/metadata", json={}, headers=headers)
     assert meta.status_code == 200
-    assert len(meta.json()["chapters"]) == 2
+    assert len(meta.json()["chapters"]) == 3
 
     # 6. Cross-user workspace isolation (must return 404)
     other_token = _register(client, f"other-studio-{uuid.uuid4()}@example.com")

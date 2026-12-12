@@ -118,6 +118,7 @@ def evaluate_script_grounding(
                 )
 
         has_supported = any(cid in supported_claim_ids for cid in kept_claims)
+        is_factual_body = sec.get("section_type") not in ("hook", "cta")
         if _FACTUAL_HINT_RE.search(narration) and not has_supported:
             flagged_reasons.append(
                 "Contains numeric/factual wording without a linked supported research claim; marked for review."
@@ -125,8 +126,12 @@ def evaluate_script_grounding(
             missing_warnings.append(
                 f"Section '{sec.get('heading', sec_id)}' includes factual/numeric phrasing without a supported claim_id."
             )
+        elif is_factual_body and len(supported_claim_ids) > 0 and not has_supported:
+            flagged_reasons.append(
+                "Factual body section has no linked supported research claim; marked for review."
+            )
 
-        sec["needs_review"] = bool(flagged_reasons) or (len(supported_claim_ids) == 0 and sec.get("section_type") not in ("hook", "cta"))
+        sec["needs_review"] = bool(flagged_reasons) or (len(supported_claim_ids) == 0 and is_factual_body)
         sec["review_reasons"] = flagged_reasons
         cleaned_sections.append(sec)
 

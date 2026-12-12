@@ -147,8 +147,61 @@ def test_pg_studio_full_persistence_and_version_restore(pg_session):
         CreateScriptRequest(research_report_id=str(report.id), strategy_id=strat["id"], platform="youtube_long"),
         str(user.id),
     )
+    script_payload = json.dumps({
+        "title": "PG Ocean Acoustics Script",
+        "sections": [
+            {
+                "section_id": "sec_1",
+                "section_type": "hook",
+                "heading": "Opening Hook",
+                "narration_text": "How can a whale song travel across an entire ocean basin without fading away?",
+                "estimated_duration_seconds": 30,
+                "visual_direction": "Deep ocean wave visual",
+                "on_screen_text": "Sound in Deep Ocean",
+                "transition_instructions": "Cut",
+                "claim_ids": [],
+                "source_ids": [],
+            },
+            {
+                "section_id": "sec_2",
+                "section_type": "main_content",
+                "heading": "SOFAR Channel",
+                "narration_text": (
+                    "The SOFAR channel traps low-frequency acoustic waves inside a horizontal ocean depth zone "
+                    "where water temperature and pressure bend sound rays inward, preventing energy from scattering "
+                    "into the surface or seabed across thousands of kilometers of continuous underwater travel "
+                    "even when marine mammals communicate across entire oceanic basins between continents."
+                ),
+                "estimated_duration_seconds": 180,
+                "visual_direction": "Acoustic refraction diagram",
+                "on_screen_text": "SOFAR Sound Channel",
+                "transition_instructions": "Dissolve",
+                "claim_ids": [str(claim.id)],
+                "source_ids": [str(src.id)],
+            },
+            {
+                "section_id": "sec_3",
+                "section_type": "cta",
+                "heading": "Closing",
+                "narration_text": "Leave a question about ocean acoustics below and follow for our next physics breakdown.",
+                "estimated_duration_seconds": 30,
+                "visual_direction": "End screen card",
+                "on_screen_text": "Ask in Comments",
+                "transition_instructions": "Fade",
+                "claim_ids": [],
+                "source_ids": [],
+            },
+        ],
+        "quality_assessment": {
+            "hook_strength_explanation": "Curiosity-driven physics hook.",
+            "narrative_clarity_assessment": "Smooth progression.",
+            "research_coverage_summary": "Grounded in SOFAR claim.",
+            "unsupported_claim_warnings": [],
+            "missing_evidence_warnings": [],
+        },
+    })
     ready = studio_service.execute_script(
-        pg_session, queued["id"], str(user.id), lambda n, m: MockLLMProvider()
+        pg_session, queued["id"], str(user.id), lambda n, m: MockLLMProvider(content=script_payload)
     )
     assert ready["status"] == "ready"
     assert pg_session.get(Script, ready["id"]) is not None
@@ -230,10 +283,46 @@ def test_pg_studio_isolation_concurrency_and_restart_persistence(pg_engine):
         s.refresh(report)
 
         queued = studio_service.create_queued_script(
-            s, CreateScriptRequest(research_report_id=str(report.id), platform="youtube_long"), str(owner.id)
+            s, CreateScriptRequest(research_report_id=str(report.id), platform="youtube_shorts", target_duration_seconds=45), str(owner.id)
         )
+        pg_script_payload = json.dumps({
+            "title": "Postgres MVCC Shorts",
+            "sections": [
+                {
+                    "section_id": "sec_1",
+                    "section_type": "hook",
+                    "heading": "Hook",
+                    "narration_text": "How does PostgreSQL let two saves happen at once without corrupting versions?",
+                    "estimated_duration_seconds": 10,
+                    "visual_direction": "Split terminal visual",
+                },
+                {
+                    "section_id": "sec_2",
+                    "section_type": "main_content",
+                    "heading": "Unique Index & Retry",
+                    "narration_text": "Unique constraints reject duplicate version numbers while safe transactional retry increments cleanly.",
+                    "estimated_duration_seconds": 25,
+                    "visual_direction": "Transaction sequence diagram",
+                },
+                {
+                    "section_id": "sec_3",
+                    "section_type": "cta",
+                    "heading": "Takeaway",
+                    "narration_text": "Always back concurrency guarantees with database unique keys and clean retry handling.",
+                    "estimated_duration_seconds": 10,
+                    "visual_direction": "Checklist card",
+                },
+            ],
+            "quality_assessment": {
+                "hook_strength_explanation": "Technical hook.",
+                "narrative_clarity_assessment": "Clear.",
+                "research_coverage_summary": "Consistent.",
+                "unsupported_claim_warnings": [],
+                "missing_evidence_warnings": [],
+            },
+        })
         ready = studio_service.execute_script(
-            s, queued["id"], str(owner.id), lambda n, m: MockLLMProvider()
+            s, queued["id"], str(owner.id), lambda n, m: MockLLMProvider(content=pg_script_payload)
         )
         script_id = ready["id"]
         owner_id = str(owner.id)

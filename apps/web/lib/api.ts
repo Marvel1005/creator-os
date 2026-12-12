@@ -177,9 +177,11 @@ export type StudioPlatformRule = {
   label: string;
   default_format: string;
   supported_formats: string[];
+  format_labels?: Record<string, string>;
   duration_presets_seconds: number[];
   min_duration_seconds: number;
   max_duration_seconds: number;
+  min_sections?: number;
   expected_section_flow: string[];
   supports_chapters: boolean;
 };

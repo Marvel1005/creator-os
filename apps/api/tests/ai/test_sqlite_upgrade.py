@@ -246,17 +246,48 @@ def test_sqlite_upgrades_legacy_phase2_db_preserving_records(tmp_path):
             "sections": [
                 {
                     "section_id": "sec_1",
+                    "section_type": "hook",
+                    "heading": "Hook",
+                    "narration_text": "Why does SQLite write-ahead logging stay so fast under concurrent read and write workloads?",
+                    "estimated_duration_seconds": 30,
+                    "visual_direction": "Opening title animation",
+                    "on_screen_text": "Why WAL?",
+                    "transition_instructions": "Cut",
+                    "claim_ids": [],
+                    "source_ids": [],
+                    "editing_notes": "",
+                },
+                {
+                    "section_id": "sec_2",
                     "section_type": "main_content",
                     "heading": "WAL Mode",
-                    "narration_text": "WAL mode keeps reads fast during writes.",
-                    "estimated_duration_seconds": 60,
-                    "visual_direction": "Diagram",
+                    "narration_text": (
+                        "WAL mode appends page modifications into a dedicated write-ahead log file so active "
+                        "readers continue scanning consistent snapshots while a background writer commits new "
+                        "transactions cleanly without blocking dashboards, Studio edits, or API lookups during persistent Lite Mode "
+                        "operation across local creator workstations and single-node containers every day."
+                    ),
+                "estimated_duration_seconds": 180,
+                    "visual_direction": "Diagram of readers and WAL file",
                     "on_screen_text": "SQLite WAL",
                     "transition_instructions": "Cut",
                     "claim_ids": [clm.id],
                     "source_ids": [src.id],
                     "editing_notes": "",
-                }
+                },
+                {
+                    "section_id": "sec_3",
+                    "section_type": "cta",
+                    "heading": "Summary",
+                    "narration_text": "Turn on WAL mode in Lite Mode deployments and subscribe for more architecture walkthroughs.",
+                    "estimated_duration_seconds": 30,
+                    "visual_direction": "Closing card",
+                    "on_screen_text": "Enable WAL",
+                    "transition_instructions": "Fade out",
+                    "claim_ids": [],
+                    "source_ids": [],
+                    "editing_notes": "",
+                },
             ],
             "quality_assessment": {
                 "hook_strength_explanation": "Direct explanation.",

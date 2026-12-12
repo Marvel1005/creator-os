@@ -2,6 +2,8 @@ FROM node:20-alpine AS builder
 
 WORKDIR /app
 ENV NEXT_OUTPUT_STANDALONE=true
+# Next.js bakes rewrite destinations at build time; the runtime ENV alone is too late.
+ENV API_PROXY_TARGET=http://api:8000
 
 COPY package.json package-lock.json ./
 RUN npm ci

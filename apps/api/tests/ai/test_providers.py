@@ -97,6 +97,25 @@ def test_ollama_timeout_is_normalized():
         provider.generate(MESSAGES, ModelConfig())
 
 
+def test_ollama_uses_local_inference_timeout_budget():
+    captured = {}
+
+    class _TimeoutCapturingClient(FakeOllamaClient):
+        def post(self, url, json=None, timeout=None):
+            captured["timeout"] = timeout
+            return super().post(url, json=json, timeout=timeout)
+
+    provider = OllamaProvider(
+        "llama3.2", settings, client=_TimeoutCapturingClient(data=_ollama_data())
+    )
+    provider.generate(MESSAGES, ModelConfig())
+    assert captured["timeout"] == settings.ollama_timeout_seconds
+    assert settings.ollama_timeout_seconds >= settings.llm_timeout_seconds
+
+    provider.generate(MESSAGES, ModelConfig(timeout_seconds=17))
+    assert captured["timeout"] == 17
+
+
 def test_ollama_malformed_response_is_rejected():
     provider = OllamaProvider("llama3.2", settings, client=FakeOllamaClient(data={"unexpected": 1}))
     with pytest.raises(Exception):
@@ -287,3 +306,37 @@ def test_factory_free_cloud_providers_and_gemini_free_tier():
         get_provider("openrouter", "openai/gpt-4o", cfg)
     free_or = get_provider("openrouter", "meta-llama/llama-3.3-70b-instruct:free", cfg)
     assert free_or.capabilities.paid is False
+
+
+def test_ollama_container_localhost_to_host_docker_internal_fallback(monkeypatch):
+    cfg = settings.model_copy(update={"ollama_base_url": "http://localhost:11434"})
+    provider = OllamaProvider("qwen2.5:0.5b", cfg)
+    monkeypatch.setattr(provider, "_in_container", lambda: True)
+    candidates = provider._candidate_base_urls()
+    assert candidates == ["http://localhost:11434", "http://host.docker.internal:11434"]
+
+    called: list[tuple[str, bool]] = []
+
+    class _FakeHttpClient:
+        def __init__(self, url: str, force_ipv4: bool):
+            self.url = url
+            self.force_ipv4 = force_ipv4
+
+        def get(self, path: str, timeout=None):
+            called.append((self.url, self.force_ipv4))
+            if self.url != "http://host.docker.internal:11434":
+                raise httpx.ConnectError("[Errno 101] Network is unreachable")
+            return FakeResponse({"models": [{"name": "qwen2.5:0.5b"}]})
+
+        def close(self):
+            return None
+
+    monkeypatch.setattr(
+        provider,
+        "_new_client",
+        lambda base_url=None, *, force_ipv4=False: (_FakeHttpClient(base_url, force_ipv4), True),
+    )
+    avail = provider.check_availability()
+    assert avail.connected is True
+    assert avail.models == ["qwen2.5:0.5b"]
+    assert ("http://host.docker.internal:11434", False) in called

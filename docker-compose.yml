@@ -45,6 +45,9 @@ services:
       OLLAMA_BASE_URL: http://host.docker.internal:11434
       OLLAMA_MODEL: qwen2.5:0.5b
       LLM_PROVIDER: ollama
+      LLM_TIMEOUT_SECONDS: "120"
+      OLLAMA_TIMEOUT_SECONDS: "180"
+      LLM_MAX_CORRECTION_ATTEMPTS: "2"
       ALLOW_PAID_PROVIDERS: "false"
       MONTHLY_BUDGET: "0"
       DEFAULT_TIMEZONE: Asia/Kolkata
@@ -85,6 +88,9 @@ services:
       OLLAMA_BASE_URL: http://host.docker.internal:11434
       OLLAMA_MODEL: qwen2.5:0.5b
       LLM_PROVIDER: ollama
+      LLM_TIMEOUT_SECONDS: "120"
+      OLLAMA_TIMEOUT_SECONDS: "180"
+      LLM_MAX_CORRECTION_ATTEMPTS: "2"
       ALLOW_PAID_PROVIDERS: "false"
     mem_limit: 512m
     extra_hosts:

@@ -6,6 +6,20 @@ from typing import Literal
 PlatformKey = Literal["youtube_long", "youtube_shorts", "instagram_reels"]
 
 
+FORMAT_LABELS: dict[str, str] = {
+    "deep_dive_explainer": "Deep-dive explainer",
+    "tutorial": "Step-by-step tutorial",
+    "case_study": "Case study",
+    "commentary": "Analytical commentary",
+    "vertical_short": "Vertical short",
+    "quick_fact": "Quick fact",
+    "mini_breakdown": "Mini breakdown",
+    "reel_story": "Reel story",
+    "carousel_narration": "Carousel narration",
+    "quick_breakdown": "Quick breakdown",
+}
+
+
 @dataclass(frozen=True)
 class PlatformFormatRule:
     platform: PlatformKey
@@ -15,6 +29,7 @@ class PlatformFormatRule:
     duration_presets_seconds: tuple[int, ...]
     min_duration_seconds: int
     max_duration_seconds: int
+    min_sections: int
     expected_section_flow: tuple[str, ...]
     supports_chapters: bool
     pacing_guidance: str
@@ -29,6 +44,7 @@ PLATFORM_RULES: dict[str, PlatformFormatRule] = {
         duration_presets_seconds=(300, 480, 720, 1200),
         min_duration_seconds=120,
         max_duration_seconds=3600,
+        min_sections=3,
         expected_section_flow=(
             "hook",
             "introduction",
@@ -53,6 +69,7 @@ PLATFORM_RULES: dict[str, PlatformFormatRule] = {
         duration_presets_seconds=(30, 45, 60),
         min_duration_seconds=15,
         max_duration_seconds=60,
+        min_sections=3,
         expected_section_flow=(
             "hook",
             "main_content",
@@ -72,6 +89,7 @@ PLATFORM_RULES: dict[str, PlatformFormatRule] = {
         duration_presets_seconds=(30, 45, 60, 90),
         min_duration_seconds=15,
         max_duration_seconds=90,
+        min_sections=3,
         expected_section_flow=(
             "hook",
             "main_content",

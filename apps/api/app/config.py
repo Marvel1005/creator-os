@@ -37,6 +37,9 @@ class Settings(BaseSettings):
     openai_compat_base_url: str = ""
 
     llm_timeout_seconds: int = 60
+    # Local CPU inference for a full structured script routinely exceeds the
+    # cloud timeout on slower machines, so Ollama gets its own budget.
+    ollama_timeout_seconds: int = 180
     llm_max_correction_attempts: int = 1
     llm_provider_retries: int = 1
     llm_max_prompt_chars: int = 8000

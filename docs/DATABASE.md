@@ -47,7 +47,14 @@ Phase 4 tables (migration `0006`):
 - UTC timestamps (timezone-aware).
 - Foreign keys + indexes on frequently queried fields.
 - JSONB for flexible metadata (JSONB on PostgreSQL, JSON on other dialects).
-- Alembic migrations in `apps/api/alembic/versions/`.
+- Alembic migrations in `apps/api/alembic/versions/` (`0001`–`0006`) remain the source of truth for PostgreSQL Full Mode.
+
+## Lite Mode (SQLite WAL) Upgrade Strategy
+
+- Lite Mode configures SQLite with `PRAGMA journal_mode=WAL`, `synchronous=NORMAL`, `busy_timeout=5000`, and `foreign_keys=ON`.
+- Existing migration `0001_initial.py` contains an un-batched `create_unique_constraint` that SQLite cannot execute directly (and applied migrations are never modified).
+- On startup, `init_sqlite_db()` calls `Base.metadata.create_all()` (creating any new tables) and then executes `run_sqlite_migrations()` (`apps/api/app/sqlite_migrations.py`), an idempotent, versioned migration runner backed by `lite_schema_migrations` and `PRAGMA user_version` (`1`–`4`) that safely adds missing columns and indexes to persistent older SQLite databases without data loss.
+- `alembic/env.py` also sets `render_as_batch=True` for SQLite dialects so future migrations (`0007+`) written with `batch_alter_table` can execute directly on SQLite.
 
 ## ER overview (Phase 1)
 

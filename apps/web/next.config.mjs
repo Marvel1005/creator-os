@@ -8,6 +8,8 @@ const nextConfig = {
   },
   experimental: {
     turbopackPluginRuntimeStrategy: "workerThreads",
+    // Synchronous local-model generation routinely exceeds the 30s default.
+    proxyTimeout: 180000,
   },
 };
 

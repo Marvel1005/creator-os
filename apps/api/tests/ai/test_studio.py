@@ -141,10 +141,26 @@ def _setup_researched_topic(db, *, sources_count: int = 2, include_unsupported: 
     return user, ws, niche, topic, report, sources, claims
 
 
-def _script_json(title: str, claim_ids: list[str], source_ids: list[str], *, include_unverified_stat: bool = False) -> str:
-    body_text = "Geothermal plants convert underground steam into electricity."
+def _script_json(
+    title: str,
+    claim_ids: list[str],
+    source_ids: list[str],
+    *,
+    include_unverified_stat: bool = False,
+    main_duration: int = 180,
+) -> str:
+    body_text = (
+        "Geothermal plants tap naturally heated underground water and steam reservoirs to spin industrial turbines "
+        "around the clock, generating continuous baseload electricity without relying on sunlight or wind shifts. "
+        "Engineers drill production wells into deep permeable rock formations, channel pressurized steam to the surface "
+        "generator hall, and reinject cooled condensate back underground so the thermal reservoir stays balanced "
+        "over decades of steady clean power operation."
+    )
     if include_unverified_stat:
-        body_text = "A 2025 study proved 99.4% of factories switched overnight."
+        body_text = (
+            "A 2025 study proved 99.4% of factories switched overnight to geothermal steam turbines "
+            "after cutting grid reliance completely without any transitional backup generators or storage."
+        )
     return json.dumps({
         "title": title,
         "sections": [
@@ -152,7 +168,10 @@ def _script_json(title: str, claim_ids: list[str], source_ids: list[str], *, inc
                 "section_id": "sec_hook",
                 "section_type": "hook",
                 "heading": "Hook",
-                "narration_text": "Beneath our feet sits a nonstop heat engine.",
+                "narration_text": (
+                    "Beneath our feet sits a nonstop heat engine running quietly every single day "
+                    "regardless of weather, clouds, or nighttime darkness."
+                ),
                 "estimated_duration_seconds": 15,
                 "visual_direction": "Earth cross-section graphic",
                 "on_screen_text": "Earth's Heat Engine",
@@ -166,7 +185,7 @@ def _script_json(title: str, claim_ids: list[str], source_ids: list[str], *, inc
                 "section_type": "main_content",
                 "heading": "Core Mechanism",
                 "narration_text": body_text,
-                "estimated_duration_seconds": 120,
+                "estimated_duration_seconds": main_duration,
                 "visual_direction": "Turbine animation",
                 "on_screen_text": "Steam -> Turbine",
                 "transition_instructions": "Dissolve",
@@ -178,7 +197,10 @@ def _script_json(title: str, claim_ids: list[str], source_ids: list[str], *, inc
                 "section_id": "sec_cta",
                 "section_type": "cta",
                 "heading": "Call to Action",
-                "narration_text": "Share which clean energy topic we should break down next.",
+                "narration_text": (
+                    "Share which clean energy engineering topic we should break down next in the comments below, "
+                    "and subscribe for more deep dives."
+                ),
                 "estimated_duration_seconds": 15,
                 "visual_direction": "Host on camera",
                 "on_screen_text": "Comment below",
@@ -380,7 +402,7 @@ def test_section_regen_preserves_other_sections_and_versioning_restore_compare(d
         lambda n, m: MockLLMProvider(content=cta_regen),
     )
     assert after_regen["sections"][0]["narration_text"] == "Custom human-edited hook line."
-    assert after_regen["sections"][1]["narration_text"] == "Geothermal plants convert underground steam into electricity."
+    assert after_regen["sections"][1]["narration_text"].startswith("Geothermal plants tap naturally heated underground water")
     assert after_regen["sections"][2]["narration_text"] == "Subscribe for weekly clean-tech breakdowns."
 
     # Save v2, compare v1 vs v2, restore v1 -> creates v3 cleanly without destroying v1/v2
@@ -396,14 +418,14 @@ def test_section_regen_preserves_other_sections_and_versioning_restore_compare(d
     restored = studio_service.restore_version(db, ready["id"], 1, str(user.id))
     assert restored["current_version_number"] == 3
     assert restored["latest_edit_source"] == "restored"
-    assert restored["sections"][0]["narration_text"] == "Beneath our feet sits a nonstop heat engine."
+    assert restored["sections"][0]["narration_text"].startswith("Beneath our feet sits a nonstop heat engine")
     versions = studio_service.list_versions(db, ready["id"], str(user.id))
     assert [v["version_number"] for v in versions] == [3, 2, 1]
 
 
 def test_optimistic_concurrency_conflict_and_concurrent_version_creation(db):
     user, _ws, _niche, _topic, report, sources, claims = _setup_researched_topic(db)
-    script_payload = _script_json("Concurrency Draft", [claims[0].id], [sources[0].id])
+    script_payload = _script_json("Concurrency Draft", [claims[0].id], [sources[0].id], main_duration=25)
     queued = studio_service.create_queued_script(
         db, CreateScriptRequest(research_report_id=report.id, platform="youtube_shorts", target_duration_seconds=45), str(user.id)
     )
@@ -449,7 +471,7 @@ def test_optimistic_concurrency_conflict_and_concurrent_version_creation(db):
                 q["id"],
                 str(u.id),
                 lambda n, m: MockLLMProvider(
-                    content=_script_json("Concurrent Script Title", [clms[0].id], [srcs[0].id])
+                    content=_script_json("Concurrent Script Title", [clms[0].id], [srcs[0].id], main_duration=15)
                 ),
             )
             assert r["status"] == "ready"
@@ -560,12 +582,12 @@ def test_storyboard_metadata_and_budget_gate(db):
 
 def test_celery_studio_script_task_and_bounded_correction(db, monkeypatch):
     user, _ws, _niche, _topic, report, sources, claims = _setup_researched_topic(db)
-    valid_json = _script_json("Celery Draft", [claims[0].id], [sources[0].id])
+    valid_json = _script_json("Celery Draft", [claims[0].id], [sources[0].id], main_duration=60)
 
     # Verify bounded correction works when first output is malformed
     corr_provider = MockLLMProvider(responses=["{broken", valid_json], input_tokens=30, output_tokens=20)
     q = studio_service.create_queued_script(
-        db, CreateScriptRequest(research_report_id=report.id, platform="instagram_reels"), str(user.id)
+        db, CreateScriptRequest(research_report_id=report.id, platform="instagram_reels", target_duration_seconds=90), str(user.id)
     )
     res = studio_service.execute_script(
         db, q["id"], str(user.id), lambda n, m: corr_provider
@@ -707,3 +729,167 @@ def test_exact_hook_count_correction_and_failure(db):
     assert failed_run is not None
     assert failed_run.status == "failed"
     assert failed_run.input_tokens == 50 and failed_run.output_tokens == 20 and failed_run.total_tokens == 70
+
+
+def test_script_quality_grounding_rejects_single_section_placeholders_and_ungrounded(db):
+    user, _ws, _niche, _topic, report, sources, claims = _setup_researched_topic(db)
+    supported_id = claims[0].id
+    source_id = sources[0].id
+
+    # Case 1: Single-section script rejected -> bounded correction produces valid multi-section grounded script
+    single_section = json.dumps({
+        "title": "Single Section Stub",
+        "sections": [
+            {
+                "section_id": "sec_1",
+                "section_type": "hook",
+                "heading": "Only Hook",
+                "narration_text": "One section only without body or call to action.",
+                "estimated_duration_seconds": 45,
+                "visual_direction": "Host talking head",
+                "claim_ids": [supported_id],
+                "source_ids": [source_id],
+            }
+        ],
+        "quality_assessment": {
+            "hook_strength_explanation": "Short.",
+            "narrative_clarity_assessment": "Incomplete.",
+            "research_coverage_summary": "Partial.",
+        },
+    })
+    valid_shorts = _script_json("Multi Section Shorts", [supported_id], [source_id])
+
+    seen_prompts = []
+
+    class _CaptureProvider(MockLLMProvider):
+        def generate(self, messages, config):
+            seen_prompts.append("\n".join(m.content for m in messages))
+            return super().generate(messages, config)
+
+    q1 = studio_service.create_queued_script(
+        db,
+        CreateScriptRequest(
+            research_report_id=report.id, platform="youtube_shorts", target_duration_seconds=45
+        ),
+        str(user.id),
+    )
+    # Wait: total_duration in _script_json is 150s vs 45s target (max_planned=105s) -> adjust durations for 45s test
+    shorts_payload = json.loads(valid_shorts)
+    shorts_payload["sections"][0]["estimated_duration_seconds"] = 8
+    shorts_payload["sections"][1]["estimated_duration_seconds"] = 27
+    shorts_payload["sections"][2]["estimated_duration_seconds"] = 10
+    r1 = studio_service.execute_script(
+        db,
+        q1["id"],
+        str(user.id),
+        lambda n, m: _CaptureProvider(responses=[single_section, json.dumps(shorts_payload)]),
+    )
+    assert r1["status"] == "ready"
+    assert len(r1["sections"]) == 3
+    assert len(seen_prompts) == 2
+    assert "requires at least 3 distinct sections" in seen_prompts[1]
+
+    # Case 2: Placeholder text ('str') and ungrounded claims (claim_ids=[]) never mark ready
+    placeholder_stub = json.dumps({
+        "title": "str",
+        "sections": [
+            {
+                "section_id": f"sec_{i}",
+                "section_type": "main_content",
+                "heading": "str",
+                "narration_text": "str.placeholder words here",
+                "estimated_duration_seconds": 15,
+                "visual_direction": "str",
+                "claim_ids": [],
+                "source_ids": [],
+            }
+            for i in range(1, 4)
+        ],
+        "quality_assessment": {
+            "hook_strength_explanation": "Ok explanation.",
+            "narrative_clarity_assessment": "Ok clarity.",
+            "research_coverage_summary": "Ok summary.",
+        },
+    })
+    q2 = studio_service.create_queued_script(
+        db,
+        CreateScriptRequest(
+            research_report_id=report.id,
+            platform="instagram_reels",
+            target_duration_seconds=45,
+            custom_instructions="placeholder rejection check",
+        ),
+        str(user.id),
+    )
+    r2 = studio_service.execute_script(
+        db,
+        q2["id"],
+        str(user.id),
+        lambda n, m: MockLLMProvider(responses=[placeholder_stub, placeholder_stub]),
+    )
+    assert r2["status"] == "failed"
+    assert r2["error_code"] == "STRUCTURED_OUTPUT_ERROR"
+
+    # Case 3: Ungrounded script (missing claim_ids when supported claims exist) fails cleanly
+    ungrounded = shorts_payload.copy()
+    ungrounded["sections"] = [dict(s, claim_ids=[], source_ids=[]) for s in shorts_payload["sections"]]
+    ungrounded_str = json.dumps(ungrounded)
+    q3 = studio_service.create_queued_script(
+        db,
+        CreateScriptRequest(
+            research_report_id=report.id,
+            platform="youtube_shorts",
+            target_duration_seconds=45,
+            custom_instructions="ungrounded rejection check",
+        ),
+        str(user.id),
+    )
+    r3 = studio_service.execute_script(
+        db,
+        q3["id"],
+        str(user.id),
+        lambda n, m: MockLLMProvider(responses=[ungrounded_str, ungrounded_str]),
+    )
+    assert r3["status"] == "failed"
+    assert "supported claim_id" in (r3["error_message"] or "")
+
+
+def test_truncated_provider_output_fails_clearly_with_accumulated_usage(db):
+    from app.ai.exceptions import StructuredOutputError
+
+    user, _ws, _niche, _topic, report, _sources, _claims = _setup_researched_topic(db)
+    strat = studio_service.generate_strategy(
+        db,
+        StudioContentConfig(
+            research_report_id=report.id,
+            platform="youtube_shorts",
+            content_format="quick_fact",
+            target_audience="Students",
+            target_duration_seconds=45,
+            tone="Crisp",
+            language="English",
+            content_objective="Hook viewers fast",
+        ),
+        str(user.id),
+        lambda n, m: MockLLMProvider(),
+    )
+
+    class _TruncatingMock(MockLLMProvider):
+        def generate(self, messages, config):
+            response = super().generate(messages, config)
+            return response.model_copy(update={"finish_reason": "length"})
+
+    with pytest.raises(StructuredOutputError, match="truncated"):
+        studio_service.generate_hooks(
+            db,
+            strat["id"],
+            GenerateHooksRequest(count=3),
+            str(user.id),
+            lambda n, m: _TruncatingMock(input_tokens=20, output_tokens=5),
+        )
+
+    failed_run = db.query(AgentRun).filter(AgentRun.agent_name == "studio_hooks").order_by(AgentRun.created_at.desc()).first()
+    assert failed_run is not None
+    assert failed_run.status == "failed"
+    # Initial attempt + bounded correction both recorded
+    assert failed_run.input_tokens == 40 and failed_run.output_tokens == 10

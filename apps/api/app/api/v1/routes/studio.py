@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.ai.providers.factory import get_provider_factory
 from app.ai.studio import studio_service
-from app.ai.studio.platform_rules import PLATFORM_RULES
+from app.ai.studio.platform_rules import FORMAT_LABELS, PLATFORM_RULES
 from app.ai.studio.schemas import (
     CreateScriptRequest,
     GenerateHooksRequest,
@@ -47,9 +47,14 @@ def list_platform_rules(user=Depends(get_current_user)) -> list[dict]:
             "label": rule.label,
             "default_format": rule.default_format,
             "supported_formats": list(rule.supported_formats),
+            "format_labels": {
+                fmt: FORMAT_LABELS.get(fmt, fmt.replace("_", " ").capitalize())
+                for fmt in rule.supported_formats
+            },
             "duration_presets_seconds": list(rule.duration_presets_seconds),
             "min_duration_seconds": rule.min_duration_seconds,
             "max_duration_seconds": rule.max_duration_seconds,
+            "min_sections": rule.min_sections,
             "expected_section_flow": list(rule.expected_section_flow),
             "supports_chapters": rule.supports_chapters,
         }
