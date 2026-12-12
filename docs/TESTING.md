@@ -7,7 +7,7 @@ cd apps/api
 python -m pytest
 ```
 
-Current coverage (98 tests collected; **93 passed, 5 PostgreSQL integration tests skipped when PostgreSQL is offline**):
+Current coverage (98 tests collected; **98 passed** against live Docker PostgreSQL with `REQUIRE_PG_TESTS=1`, or **93 passed, 5 skipped** when PostgreSQL is offline):
 
 - Phase 1: health, auth, workspace/niche CRUD + ownership/IDOR & cascade deletion.
 - AI provider tests: Ollama, Gemini (paid + free tier), Groq/OpenRouter/Cerebras OpenAI-compatible adapters, key redaction, mock.

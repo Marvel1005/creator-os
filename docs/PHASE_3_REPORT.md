@@ -45,11 +45,11 @@ lite mode and Celery), and frontend `/ai/discovery` workspace UI.
 
 ## Verification Evidence
 
-- **Backend `pytest`**: `93 passed, 5 skipped` (the 5 PostgreSQL integration tests in `test_postgres_integration.py` and `test_postgres_discovery.py` skipped cleanly because Docker PostgreSQL on `localhost:5432` was offline).
+- **Live Docker PostgreSQL + Alembic**: `alembic upgrade head` migrated both `creatoros` and `creatoros_test` cleanly to `0005 (head)`.
+- **Backend `pytest -v`** (`REQUIRE_PG_TESTS=1` against live Docker PostgreSQL): **98 passed, 0 failed, 0 skipped** (including all 5 real PostgreSQL tests in `test_postgres_integration.py` and `test_postgres_discovery.py`).
 - **Offline Alembic check**: `alembic upgrade head --sql` exited `0`, emitting DDL cleanly from `0001` through `0005`.
 - **Frontend**: `npm run typecheck` exited `0`; `npx next build --webpack` exited `0`, building `/`, `/_not-found`, `/ai/discovery`, `/ai/playground`, and `/ai/settings`.
 
 ## Remaining Operational Items (Not Verified Here)
 
-- **Docker PostgreSQL live migration**: Docker Desktop daemon was not running in this environment, so `alembic upgrade head` against a live PostgreSQL instance and the 5 skipped PostgreSQL integration tests were not run live.
 - **Live Ollama verification**: Ollama service (`http://127.0.0.1:11434`) was offline during verification.
