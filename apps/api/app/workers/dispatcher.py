@@ -32,6 +32,20 @@ def _run_local(run_id: str) -> None:
         db.close()
 
 
+def _run_local_research(report_id: str, user_id: str) -> None:
+    from app.ai.providers.factory import get_provider
+    from app.ai.research.services import research_service
+    from app.database import SessionLocal
+
+    db = SessionLocal()
+    try:
+        research_service.execute_report(db, report_id, user_id, get_provider)
+    except Exception as exc:
+        research_service.mark_failed_run(db, report_id, "WORKER_FAILURE", exc.__class__.__name__)
+    finally:
+        db.close()
+
+
 def dispatch_idea_generation(run_id: str, user_id: str, cfg=settings) -> str:
     """Dispatch background idea generation via local thread pool or Celery."""
     backend = (cfg.task_backend or "local").lower()
@@ -44,4 +58,19 @@ def dispatch_idea_generation(run_id: str, user_id: str, cfg=settings) -> str:
 
     task_id = str(uuid.uuid4())
     _get_local_executor(cfg.local_worker_threads).submit(_run_local, run_id)
+    return task_id
+
+
+def dispatch_research_report(report_id: str, user_id: str, cfg=settings) -> str:
+    """Dispatch background research report execution via local thread pool or Celery."""
+    backend = (cfg.task_backend or "local").lower()
+    if backend == "celery":
+        from app.workers.tasks import research_topic_task
+
+        task_id = str(uuid.uuid4())
+        research_topic_task.apply_async(args=[report_id, user_id], task_id=task_id)
+        return task_id
+
+    task_id = str(uuid.uuid4())
+    _get_local_executor(cfg.local_worker_threads).submit(_run_local_research, report_id, user_id)
     return task_id

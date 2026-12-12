@@ -33,5 +33,8 @@ celery_app.conf.update(
     },
     result_backend_transport_options={"global_keyprefix": "creatoros:"},
     result_expires=86400,
-    task_routes={"creatoros.generate_ideas": {"queue": "ai"}},
+    task_routes={
+        "creatoros.generate_ideas": {"queue": "ai"},
+        "creatoros.research_topic": {"queue": "ai"},
+    },
 )

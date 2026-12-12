@@ -10,6 +10,7 @@ from app.api.v1.health import router as health_router
 from app.api.v1.niches import router as niches_router
 from app.api.v1.routes.ai import router as ai_router
 from app.api.v1.routes.agents import router as agents_router
+from app.api.v1.routes.discovery import router as discovery_router
 from app.api.v1.workspaces import router as workspaces_router
 from app.ai.exceptions import AIError
 from app.config import settings
@@ -92,3 +93,4 @@ app.include_router(workspaces_router, prefix="/api/v1")
 app.include_router(niches_router, prefix="/api/v1")
 app.include_router(ai_router, prefix="/api/v1")
 app.include_router(agents_router, prefix="/api/v1")
+app.include_router(discovery_router, prefix="/api/v1")
