@@ -36,5 +36,6 @@ celery_app.conf.update(
     task_routes={
         "creatoros.generate_ideas": {"queue": "ai"},
         "creatoros.research_topic": {"queue": "ai"},
+        "creatoros.studio_script": {"queue": "ai"},
     },
 )

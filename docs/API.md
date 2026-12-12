@@ -62,6 +62,38 @@ Base path: `/api/v1`.
 AI errors use the same envelope with codes such as `PROVIDER_UNAVAILABLE`,
 `PROVIDER_TIMEOUT`, `PROVIDER_RATE_LIMITED`, `STRUCTURED_OUTPUT_ERROR`, and `BUDGET_EXCEEDED`.
 
+## Phase 4 implemented endpoints
+
+### Content Studio (Bearer required)
+
+- `GET /api/v1/studio/platforms` → platform format rules (`youtube_long`, `youtube_shorts`, `instagram_reels`) & duration presets
+- `GET /api/v1/studio/researched-topics` → list authorized topics with succeeded research summaries
+- `GET /api/v1/studio/research/{report_id}` → inspect research report, supported/flagged claims, and sources
+- `POST /api/v1/studio/strategies` → generate content strategy
+- `GET /api/v1/studio/strategies/{strategy_id}` → get strategy
+- `POST /api/v1/studio/strategies/{strategy_id}/regenerate` → regenerate strategy
+- `POST /api/v1/studio/strategies/{strategy_id}/hooks` → generate alternative hooks
+- `POST /api/v1/studio/strategies/{strategy_id}/hooks/regenerate` → regenerate a single hook
+- `POST /api/v1/studio/strategies/{strategy_id}/hooks/select` → select hook
+- `POST /api/v1/studio/scripts` → create & generate structured script (`background=true|false`)
+- `GET /api/v1/studio/scripts` → list authorized scripts
+- `GET /api/v1/studio/scripts/{script_id}` → get script detail, quality metadata, storyboard scenes, and metadata
+- `POST /api/v1/studio/scripts/{script_id}/retry` → retry failed script generation
+- `PATCH /api/v1/studio/scripts/{script_id}` → update title/config/sections/order (supports `expected_revision`)
+- `PATCH /api/v1/studio/scripts/{script_id}/sections/{section_id}` → edit one section manually
+- `POST /api/v1/studio/scripts/{script_id}/sections/{section_id}/regenerate` → targeted section action (`regenerate|change_tone|shorten|expand|improve_transition|rewrite_cta`)
+- `POST /api/v1/studio/scripts/{script_id}/storyboard` → generate deterministic storyboard scenes
+- `PUT /api/v1/studio/scripts/{script_id}/storyboard/reorder` → reorder storyboard scenes
+- `PATCH /api/v1/studio/scripts/{script_id}/storyboard/{scene_id}` → edit one storyboard scene
+- `POST /api/v1/studio/scripts/{script_id}/storyboard/{scene_id}/regenerate` → regenerate one scene
+- `POST /api/v1/studio/scripts/{script_id}/metadata` → generate platform metadata & derived chapters
+- `PATCH /api/v1/studio/scripts/{script_id}/metadata` → edit platform metadata
+- `POST /api/v1/studio/scripts/{script_id}/versions` → save immutable version snapshot
+- `GET /api/v1/studio/scripts/{script_id}/versions` → list versions
+- `GET /api/v1/studio/scripts/{script_id}/versions/compare` → diff two versions section-by-section
+- `GET /api/v1/studio/scripts/{script_id}/versions/{version_number}` → get version
+- `POST /api/v1/studio/scripts/{script_id}/versions/{version_number}/restore` → restore version as a new draft version
+
 ## Error format
 
 All errors return:

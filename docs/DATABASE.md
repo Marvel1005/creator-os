@@ -33,6 +33,14 @@ Phase 3 tables (migration `0005`):
 - `research_claims`: workspace_id/research_report_id FKs (cascade delete), claim_text,
   claim_type, confidence, source_summary, evidence_excerpt, verification_note, claim_metadata.
 
+Phase 4 tables (migration `0006`):
+
+- `content_strategies`: workspace/niche/topic/research_report FKs, platform, format, audience, duration, tone, language, objective, strategy fields, `hooks_payload`, `selected_hook`, run/status fields.
+- `scripts`: workspace/niche/topic/research_report/strategy FKs, title, platform, format, `current_version_number`, `revision` (optimistic concurrency lock), `latest_edit_source`, `active_sections` (JSONB/JSON), `quality_metadata`, `source_warnings`, `chosen_hook`, run/lease fields.
+- `script_versions`: workspace/script FKs (cascade delete), `version_number` with `UniqueConstraint("script_id", "version_number")`, title, sections, `quality_metadata`, `change_summary`, `edit_source`, `restored_from_version`, `changed_section_ids`.
+- `storyboard_scenes`: workspace/script FKs (cascade delete), `scene_number`, `section_id`, visual/shot/camera/transition/duration fields, `stock_keywords`, `image_prompt`, `edit_source`.
+- `content_metadata`: workspace/script FKs (cascade delete), platform, `title_options`, description, captions, chapters, hashtags, keywords, `cta_text`, `pinned_comment`, `edit_source`.
+
 ## Conventions
 
 - UUID primary keys.

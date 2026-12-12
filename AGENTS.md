@@ -41,7 +41,7 @@ Lite / zero-Docker mode (from `apps/api`):
 
 ```bash
 # Copy .env.lite.example -> apps/api/.env (SQLite WAL + TASK_BACKEND=local)
-alembic upgrade head
+# Tables are initialized automatically on startup via init_sqlite_db()
 python -m uvicorn app.main:app --reload
 ```
 

@@ -7,6 +7,13 @@ from app.models.discovery import (
     ResearchSource,
 )
 from app.models.provider_usage import ProviderUsage
+from app.models.studio import (
+    ContentMetadata,
+    ContentStrategy,
+    Script,
+    ScriptVersion,
+    StoryboardScene,
+)
 from app.models.user import Niche, Workspace
 from app.schemas.niche import NicheCreate, NicheRead, NicheUpdate
 from app.schemas.workspace import WorkspaceCreate, WorkspaceRead, WorkspaceUpdate
@@ -49,6 +56,26 @@ def update_workspace(db: Session, workspace_id, owner_id, data: WorkspaceUpdate)
 
 def delete_workspace(db: Session, workspace_id, owner_id) -> None:
     workspace = get_workspace(db, workspace_id, owner_id)
+    script_ids = [
+        row[0]
+        for row in db.query(Script.id).filter(Script.workspace_id == workspace_id).all()
+    ]
+    if script_ids:
+        db.query(ContentMetadata).filter(ContentMetadata.script_id.in_(script_ids)).delete(
+            synchronize_session=False
+        )
+        db.query(StoryboardScene).filter(StoryboardScene.script_id.in_(script_ids)).delete(
+            synchronize_session=False
+        )
+        db.query(ScriptVersion).filter(ScriptVersion.script_id.in_(script_ids)).delete(
+            synchronize_session=False
+        )
+        db.query(Script).filter(Script.workspace_id == workspace_id).delete(
+            synchronize_session=False
+        )
+    db.query(ContentStrategy).filter(ContentStrategy.workspace_id == workspace_id).delete(
+        synchronize_session=False
+    )
     report_ids = [
         row[0]
         for row in db.query(ResearchReport.id).filter(ResearchReport.workspace_id == workspace_id).all()

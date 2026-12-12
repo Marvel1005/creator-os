@@ -7,6 +7,13 @@ from app.models.discovery import (
     ResearchSource,
 )
 from app.models.provider_usage import ProviderUsage
+from app.models.studio import (
+    ContentMetadata,
+    ContentStrategy,
+    Script,
+    ScriptVersion,
+    StoryboardScene,
+)
 from app.models.user import Niche, User, Workspace
 
 __all__ = [
@@ -20,4 +27,9 @@ __all__ = [
     "ResearchReport",
     "ResearchSource",
     "ResearchClaim",
+    "ContentStrategy",
+    "Script",
+    "ScriptVersion",
+    "StoryboardScene",
+    "ContentMetadata",
 ]

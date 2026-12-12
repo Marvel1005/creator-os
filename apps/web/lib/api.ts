@@ -171,3 +171,212 @@ export type UsageSummary = {
   free_tier_daily_run_limit: number;
   task_backend: string;
 };
+
+export type StudioPlatformRule = {
+  platform: "youtube_long" | "youtube_shorts" | "instagram_reels";
+  label: string;
+  default_format: string;
+  supported_formats: string[];
+  duration_presets_seconds: number[];
+  min_duration_seconds: number;
+  max_duration_seconds: number;
+  expected_section_flow: string[];
+  supports_chapters: boolean;
+};
+
+export type ResearchedTopicItem = {
+  topic_id: string;
+  workspace_id: string;
+  niche_id: string;
+  topic_title: string;
+  topic_status: string;
+  research_report_id: string;
+  research_question: string | null;
+  research_confidence: string | null;
+  topic_overview: string | null;
+  sources_count: number;
+  supported_claims_count: number;
+  completed_at: string | null;
+};
+
+export type ResearchBundle = {
+  topic: {
+    id: string;
+    workspace_id: string;
+    niche_id: string;
+    title: string;
+    description: string | null;
+    content_angle: string | null;
+    topic_status: string;
+    research_status: string;
+  };
+  report: {
+    id: string;
+    status: string;
+    research_question: string | null;
+    topic_overview: string | null;
+    research_confidence: string | null;
+    coverage_limitation: string | null;
+    key_findings: string[];
+    knowledge_gaps: string[];
+    conflicting_information: string[];
+  };
+  supported_claims: ResearchClaim[];
+  other_claims: ResearchClaim[];
+  sources: ResearchSource[];
+};
+
+export type StudioHook = {
+  hook_id: string;
+  hook_text: string;
+  hook_type: string;
+  intended_audience_reaction: string;
+  topic_fit_reason: string;
+  platform_suitability: string;
+};
+
+export type ContentStrategy = {
+  id: string;
+  workspace_id: string;
+  niche_id: string;
+  topic_id: string;
+  research_report_id: string;
+  platform: "youtube_long" | "youtube_shorts" | "instagram_reels";
+  content_format: string;
+  target_audience: string;
+  target_duration_seconds: number;
+  tone: string;
+  language: string;
+  content_objective: string;
+  primary_angle: string | null;
+  audience_problem: string | null;
+  core_message: string | null;
+  narrative_direction: string | null;
+  differentiation: string | null;
+  proposed_hook: string | null;
+  intended_outcome: string | null;
+  suggested_cta: string | null;
+  hooks: StudioHook[];
+  selected_hook: StudioHook | null;
+  provider: string;
+  model: string;
+  status: string;
+};
+
+export type ScriptSection = {
+  section_id: string;
+  section_type: string;
+  heading: string;
+  narration_text: string;
+  estimated_duration_seconds: number;
+  visual_direction: string;
+  on_screen_text?: string | null;
+  transition_instructions?: string | null;
+  claim_ids: string[];
+  source_ids: string[];
+  editing_notes?: string | null;
+  edit_source?: string;
+  needs_review?: boolean;
+  review_reasons?: string[];
+};
+
+export type StoryboardSceneItem = {
+  id: string;
+  scene_number: number;
+  section_id: string;
+  scene_purpose: string;
+  narration_excerpt: string;
+  visual_concept: string;
+  shot_type: string;
+  camera_movement: string;
+  on_screen_text: string | null;
+  transition: string | null;
+  estimated_duration_seconds: number;
+  stock_keywords: string[];
+  image_prompt: string | null;
+  edit_source: string;
+};
+
+export type ContentMetadataItem = {
+  id: string;
+  platform: string;
+  title_options: string[];
+  description: string | null;
+  opening_summary: string | null;
+  captions: string[];
+  chapters: Array<{ timestamp: string; start_seconds: number; title: string; section_id: string }>;
+  hashtags: string[];
+  keywords: string[];
+  cta_text: string | null;
+  pinned_comment: string | null;
+  edit_source: string;
+};
+
+export type ScriptDetail = {
+  id: string;
+  workspace_id: string;
+  niche_id: string;
+  topic_id: string;
+  research_report_id: string;
+  strategy_id: string | null;
+  title: string;
+  platform: "youtube_long" | "youtube_shorts" | "instagram_reels";
+  content_format: string;
+  language: string;
+  target_audience: string;
+  tone: string;
+  target_duration_seconds: number;
+  content_objective: string;
+  current_version_number: number;
+  revision: number;
+  latest_edit_source: string;
+  status: "draft" | "queued" | "running" | "ready" | "failed";
+  sections: ScriptSection[];
+  quality_metadata: {
+    estimated_word_count?: number;
+    estimated_speaking_duration_seconds?: number;
+    hook_strength_explanation?: string;
+    narrative_clarity_assessment?: string;
+    research_coverage_summary?: string;
+    unsupported_claim_warnings?: string[];
+    missing_evidence_warnings?: string[];
+    assessment_note?: string;
+  } | null;
+  source_warnings: string[];
+  chosen_hook: StudioHook | null;
+  provider: string;
+  model: string;
+  input_tokens: number | null;
+  output_tokens: number | null;
+  total_tokens: number | null;
+  estimated_cost: number;
+  duration_ms: number;
+  error_code: string | null;
+  error_message: string | null;
+  attempt: number;
+  storyboard_scenes?: StoryboardSceneItem[];
+  metadata?: ContentMetadataItem | null;
+};
+
+export type ScriptVersionItem = {
+  id: string;
+  script_id: string;
+  version_number: number;
+  title: string;
+  sections: ScriptSection[];
+  change_summary: string | null;
+  edit_source: string;
+  restored_from_version: number | null;
+  changed_section_ids: string[];
+  created_at: string | null;
+};
+
+export type VersionCompareResult = {
+  script_id: string;
+  from_version: number;
+  to_version: number;
+  title_changed: boolean;
+  from_title: string;
+  to_title: string;
+  section_diffs: Array<{ section_id: string; change: string; from?: ScriptSection; to?: ScriptSection }>;
+};

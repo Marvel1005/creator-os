@@ -78,3 +78,36 @@ def research_topic_task(self, report_id: str, user_id: str) -> dict:
     finally:
         db.close()
 
+
+@celery_app.task(
+    bind=True,
+    name="creatoros.studio_script",
+    max_retries=2,
+    default_retry_delay=2,
+)
+def studio_script_task(self, script_id: str, user_id: str) -> dict:
+    """Execute one persisted Content Studio script generation run."""
+    from app.ai.providers.factory import get_provider
+    from app.ai.studio import studio_service
+    from app.database import SessionLocal
+
+    db = SessionLocal()
+    try:
+        result = studio_service.execute_script(db, script_id, user_id, get_provider)
+        logger.info("studio script %s finished with status %s", script_id, result["status"])
+        return {
+            "script_id": script_id,
+            "status": result["status"],
+            "error_code": result.get("error_code"),
+        }
+    except Exception as exc:
+        logger.warning("studio script %s failed: %s", script_id, exc.__class__.__name__)
+        if self.request.retries < self.max_retries:
+            raise self.retry(exc=exc, countdown=2 ** (self.request.retries + 1))
+        studio_service.mark_failed_script(
+            db, script_id, "WORKER_FAILURE", exc.__class__.__name__
+        )
+        raise
+    finally:
+        db.close()
+

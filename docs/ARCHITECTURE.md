@@ -64,6 +64,24 @@ The graph never writes to the database directly — persistence is an applicatio
 service callback. There is no LangGraph checkpointer: `agent_runs` and
 `research_reports` are the single execution histories.
 
+## Phase 4 additions
+
+```
+apps/api/app/ai/studio/
+  platform_rules.py  platform formats & duration presets (YouTube Long/Shorts, Instagram Reels)
+  schemas.py         strict Pydantic request/output schemas
+  grounding.py       evidence formatting, claim/source validation, deterministic metrics/chapters
+  prompts.py         injection-safe prompt builders + bounded correction prompt
+  studio_service.py  strategy, hooks, scripts, targeted section regen, storyboards, metadata, versioning
+app/models/studio.py
+app/api/v1/routes/studio.py
+apps/web/app/ai/studio/page.tsx
+apps/web/components/studio/{ResearchInspector,ScriptEditor,StoryboardEditor,MetadataEditor,VersionHistoryPanel}.tsx
+```
+
+Every Content Studio LLM call executes via `AgentRun` + `llm_service.generate()` so budget
+gates, daily free-tier limits, free-only fallback chains, and `provider_usage` records apply uniformly.
+
 ## Architectural rules (Phase 1)
 
 1. Business logic lives in services, not route handlers.

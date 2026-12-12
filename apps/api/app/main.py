@@ -11,6 +11,7 @@ from app.api.v1.niches import router as niches_router
 from app.api.v1.routes.ai import router as ai_router
 from app.api.v1.routes.agents import router as agents_router
 from app.api.v1.routes.discovery import router as discovery_router
+from app.api.v1.routes.studio import router as studio_router
 from app.api.v1.workspaces import router as workspaces_router
 from app.ai.exceptions import AIError
 from app.config import settings
@@ -22,11 +23,14 @@ async def lifespan(_app: FastAPI):
     settings.validate_runtime()
     try:
         from app.ai.services.agent_service import recover_stale_runs
-        from app.database import SessionLocal
+        from app.ai.studio.studio_service import recover_stale_scripts
+        from app.database import SessionLocal, init_sqlite_db
 
+        init_sqlite_db()
         db = SessionLocal()
         try:
             recover_stale_runs(db)
+            recover_stale_scripts(db)
         finally:
             db.close()
     except Exception:
@@ -94,3 +98,4 @@ app.include_router(niches_router, prefix="/api/v1")
 app.include_router(ai_router, prefix="/api/v1")
 app.include_router(agents_router, prefix="/api/v1")
 app.include_router(discovery_router, prefix="/api/v1")
+app.include_router(studio_router, prefix="/api/v1")

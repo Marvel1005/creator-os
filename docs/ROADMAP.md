@@ -9,8 +9,8 @@
 ## Phase 3 — Discovery and research ✅
 - Topic discovery, Wikipedia + optional external research providers, source normalization/dedup, LangGraph claim extraction/scoring, research reports, `/ai/discovery` UI.
 
-## Phase 4 — Content studio
-- Script generation/editing/versioning, storyboard, captions, platform formatting.
+## Phase 4 — Content studio ✅
+- Research-grounded content strategy, multi-hook generation, structured scripts, section editing/regeneration, immutable script versioning/compare/restore, storyboard scenes, platform metadata, `/ai/studio` UI.
 
 ## Phase 5 — Media generation
 - Video/image/voice provider interfaces, mock providers, real adapters pending credentials.

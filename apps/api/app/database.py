@@ -37,3 +37,12 @@ def get_db():
         yield db
     finally:
         db.close()
+
+
+def init_sqlite_db() -> None:
+    """Ensure tables exist when running in zero-Docker SQLite Lite Mode."""
+    if not _is_sqlite:
+        return
+    import app.models  # noqa: F401
+
+    Base.metadata.create_all(bind=engine)
