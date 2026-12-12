@@ -116,7 +116,7 @@ def test_generate_ideas_and_retrieve_runs(client, mock_factory):
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "succeeded", body
-    assert len(body["output"]["ideas"]) >= 1
+    assert len(body["output"]["ideas"]) == 2
     assert body["estimated_cost"] == 0
     run_id = body["run_id"]
 

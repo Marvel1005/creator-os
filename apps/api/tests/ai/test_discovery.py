@@ -49,11 +49,11 @@ def test_discovery_success_persists_topics(db):
         lambda name, model: MockLLMProvider(),
     )
     assert "topics" in result
-    assert len(result["topics"]) >= 1
+    assert len(result["topics"]) == 3
     topics = db.query(DiscoveredTopic).filter(
         DiscoveredTopic.workspace_id == str(workspace.id)
     ).all()
-    assert len(topics) >= 1
+    assert len(topics) == 3
     for t in topics:
         assert t.topic_status == "saved"
         assert t.research_status == "pending"
@@ -180,7 +180,7 @@ def test_discovery_strips_fences_and_enforces_budget(db):
     })
     fenced = discovery_service.discover_topics(
         db,
-        _request(workspace, niche, keywords=["fenced"]),
+        _request(workspace, niche, keywords=["fenced"], number_of_topics=1),
         str(user.id),
         lambda name, model: MockLLMProvider(content=f"```json\n{payload}\n```"),
     )
@@ -195,3 +195,66 @@ def test_discovery_strips_fences_and_enforces_budget(db):
             str(user.id),
             lambda name, model: paid_llm,
         )
+
+
+def test_exact_topic_count_correction_and_failure(db):
+    import json
+    from app.ai.exceptions import StructuredOutputError
+
+    user, workspace, niche = _setup(db)
+    one_topic = json.dumps({
+        "topics": [{
+            "title": "Only One Topic",
+            "description": "Description with more than ten characters.",
+            "content_angle": "Deep dive",
+            "why_relevant": "Fits niche",
+        }]
+    })
+    two_topics = json.dumps({
+        "topics": [
+            {
+                "title": "First Topic",
+                "description": "First description over ten characters.",
+                "content_angle": "Angle 1",
+                "why_relevant": "Relevant 1",
+            },
+            {
+                "title": "Second Topic",
+                "description": "Second description over ten characters.",
+                "content_angle": "Angle 2",
+                "why_relevant": "Relevant 2",
+            },
+        ]
+    })
+    seen = []
+
+    class _CapturingMock(MockLLMProvider):
+        def generate(self, messages, config):
+            seen.append("\n".join(m.content for m in messages))
+            return super().generate(messages, config)
+
+    res = discovery_service.discover_topics(
+        db,
+        _request(workspace, niche, keywords=["exact-ok"], number_of_topics=2),
+        str(user.id),
+        lambda name, model: _CapturingMock(responses=[one_topic, two_topics], input_tokens=40, output_tokens=20),
+    )
+    assert len(res["topics"]) == 2
+    assert len(seen) == 2
+    assert "Expected exactly 2 topics, got 1" in seen[1]
+    assert res["input_tokens"] == 80 and res["output_tokens"] == 40 and res["total_tokens"] == 120
+
+    with pytest.raises(StructuredOutputError, match="Expected exactly 2 topics, got 1"):
+        discovery_service.discover_topics(
+            db,
+            _request(workspace, niche, keywords=["exact-fail"], number_of_topics=2),
+            str(user.id),
+            lambda name, model: MockLLMProvider(responses=[one_topic, one_topic]),
+        )
+    # Must not persist partial topics on failed exact-count discovery
+    assert (
+        db.query(DiscoveredTopic)
+        .filter(DiscoveredTopic.workspace_id == str(workspace.id), DiscoveredTopic.title == "Only One Topic")
+        .count()
+        == 0
+    )

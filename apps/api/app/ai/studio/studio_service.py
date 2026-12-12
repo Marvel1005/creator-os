@@ -1,7 +1,9 @@
 """Content Studio & Script Intelligence application service."""
 
+import copy
 import hashlib
 import json
+from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -196,6 +198,17 @@ def _candidate_providers(provider_name: str | None, model_name: str | None, prov
     return candidates
 
 
+def _parse_and_validate_output(
+    raw_content: str,
+    output_schema: type[BaseModel],
+    validator_cb: Callable[[BaseModel], None] | None = None,
+) -> BaseModel:
+    parsed = output_schema.model_validate_json(_strip_code_fences(raw_content))
+    if validator_cb is not None:
+        validator_cb(parsed)
+    return parsed
+
+
 def _execute_structured_llm(
     db: Session,
     *,
@@ -209,6 +222,8 @@ def _execute_structured_llm(
     input_payload: dict[str, Any],
     provider_factory,
     cfg=settings,
+    schema_override: dict[str, Any] | None = None,
+    validator_cb: Callable[[BaseModel], None] | None = None,
 ) -> tuple[BaseModel, AgentRun]:
     selected_name = provider_name or cfg.llm_provider
     _enforce_daily_free_limit(db, workspace_id, selected_name, cfg)
@@ -226,11 +241,14 @@ def _execute_structured_llm(
         status="running",
     )
 
-    schema_dict = output_schema.model_json_schema()
+    schema_dict = schema_override if schema_override is not None else output_schema.model_json_schema()
     last_error: Exception | None = None
+    max_corrections = max(0, int(cfg.llm_max_correction_attempts))
 
     for idx, provider in enumerate(candidates):
         has_more = idx < len(candidates) - 1
+        usage: dict[str, Any] | None = None
+        total_duration = 0
         try:
             input_chars = sum(len(m.content) for m in messages)
             estimated = estimate_cost(provider.name, provider.model, input_chars, cfg=cfg)
@@ -252,32 +270,38 @@ def _execute_structured_llm(
                 "actual_cost": response.actual_cost,
             }
             total_duration = response.duration_ms
+            current_content = response.content
+            parsed: BaseModel | None = None
             try:
-                parsed = output_schema.model_validate_json(_strip_code_fences(response.content))
+                parsed = _parse_and_validate_output(current_content, output_schema, validator_cb)
             except (ValidationError, ValueError) as exc:
-                if cfg.llm_max_correction_attempts < 1:
-                    raise StructuredOutputError(sanitize_error(exc, 300)) from exc
-                corr_messages = build_studio_correction_prompt(
-                    sanitize_error(exc, 300), messages, response.content
-                )
-                corr_chars = sum(len(m.content) for m in corr_messages)
-                corr_est = estimate_cost(provider.name, provider.model, corr_chars, cfg=cfg)
-                corr_resp = llm_service.generate(
-                    db,
-                    provider,
-                    corr_messages,
-                    ModelConfig(response_schema=schema_dict),
-                    run_id=run.id,
-                    estimated_cost=corr_est,
-                    cfg=cfg,
-                    workspace_id=workspace_id,
-                )
-                usage = _merge_usage(usage, corr_resp)
-                total_duration += corr_resp.duration_ms
-                try:
-                    parsed = output_schema.model_validate_json(_strip_code_fences(corr_resp.content))
-                except (ValidationError, ValueError) as exc2:
-                    raise StructuredOutputError(sanitize_error(exc2, 300)) from exc2
+                last_val_err: Exception = exc
+                for _attempt in range(max_corrections):
+                    corr_messages = build_studio_correction_prompt(
+                        sanitize_error(last_val_err, 300), messages, current_content
+                    )
+                    corr_chars = sum(len(m.content) for m in corr_messages)
+                    corr_est = estimate_cost(provider.name, provider.model, corr_chars, cfg=cfg)
+                    corr_resp = llm_service.generate(
+                        db,
+                        provider,
+                        corr_messages,
+                        ModelConfig(response_schema=schema_dict),
+                        run_id=run.id,
+                        estimated_cost=corr_est,
+                        cfg=cfg,
+                        workspace_id=workspace_id,
+                    )
+                    usage = _merge_usage(usage, corr_resp)
+                    total_duration += corr_resp.duration_ms
+                    current_content = corr_resp.content
+                    try:
+                        parsed = _parse_and_validate_output(current_content, output_schema, validator_cb)
+                        break
+                    except (ValidationError, ValueError) as exc2:
+                        last_val_err = exc2
+                if parsed is None:
+                    raise StructuredOutputError(sanitize_error(last_val_err, 300)) from last_val_err
 
             run.provider = provider.name
             run.model = provider.model
@@ -293,11 +317,25 @@ def _execute_structured_llm(
             last_error = exc
             if exc.code in _FALLBACK_ERROR_CODES and has_more:
                 continue
-            runs.finish_failure(db, run, error_code=exc.code, error_message=exc.message)
+            runs.finish_failure(
+                db,
+                run,
+                error_code=exc.code,
+                error_message=exc.message,
+                usage=usage,
+                duration_ms=total_duration,
+            )
             raise
         except Exception as exc:
             last_error = exc
-            runs.finish_failure(db, run, error_code="PROVIDER_ERROR", error_message=sanitize_error(exc))
+            runs.finish_failure(
+                db,
+                run,
+                error_code="PROVIDER_ERROR",
+                error_message=sanitize_error(exc),
+                usage=usage,
+                duration_ms=total_duration,
+            )
             raise AIError(message=sanitize_error(exc)) from exc
 
     assert last_error is not None
@@ -743,6 +781,17 @@ def generate_hooks(
         "language": strategy.language,
     }
     messages = build_hooks_prompt(strat_dict, topic.title, research_context, count=req.count)
+    hook_schema = copy.deepcopy(HookListOutput.model_json_schema())
+    if "hooks" in hook_schema.get("properties", {}):
+        hook_schema["properties"]["hooks"]["minItems"] = req.count
+        hook_schema["properties"]["hooks"]["maxItems"] = req.count
+
+    def _validate_hook_count(parsed_obj: BaseModel) -> None:
+        out = parsed_obj  # type: ignore[assignment]
+        actual = len(getattr(out, "hooks", []))
+        if actual != req.count:
+            raise ValueError(f"Expected exactly {req.count} hooks, got {actual}")
+
     parsed, _run = _execute_structured_llm(
         db,
         workspace_id=strategy.workspace_id,
@@ -755,13 +804,19 @@ def generate_hooks(
         input_payload={"strategy_id": strategy.id, "count": req.count},
         provider_factory=provider_factory,
         cfg=cfg,
+        schema_override=hook_schema,
+        validator_cb=_validate_hook_count,
     )
     hooks_out: HookListOutput = parsed  # type: ignore[assignment]
     hooks = []
+    seen_hook_ids: set[str] = set()
     for idx, h in enumerate(hooks_out.hooks, start=1):
         item = h.model_dump()
-        if not item.get("hook_id") or item["hook_id"] == "xxx":
-            item["hook_id"] = f"hook_{idx}"
+        hid = str(item.get("hook_id") or "").strip()
+        if not hid or hid == "xxx" or hid in seen_hook_ids:
+            hid = f"hook_{idx}"
+        seen_hook_ids.add(hid)
+        item["hook_id"] = hid
         hooks.append(item)
     strategy.hooks_payload = hooks
     if not strategy.selected_hook and hooks:

@@ -47,7 +47,7 @@ def test_successful_idea_generation_persists_run_and_usage(db):
     )
     assert result.status == "succeeded"
     parsed = IdeaGenerationResult.model_validate(result.output)
-    assert len(parsed.ideas) >= 1
+    assert len(parsed.ideas) == 2
     run = db.query(AgentRun).filter(AgentRun.id == result.run_id).one()
     assert run.status == "succeeded"
     assert run.input_tokens == 100 and run.output_tokens == 50
@@ -124,7 +124,10 @@ def test_code_fences_stripped_and_correction_preserves_context_and_accumulates_t
     from app.ai.providers.mock import _default_for_schema
 
     user, workspace, niche = _setup(db)
-    valid_json = json.dumps(_default_for_schema(IdeaGenerationResult.model_json_schema()))
+    schema_two = IdeaGenerationResult.model_json_schema()
+    schema_two["properties"]["ideas"]["minItems"] = 2
+    schema_two["properties"]["ideas"]["maxItems"] = 2
+    valid_json = json.dumps(_default_for_schema(schema_two))
 
     # 1. Markdown fences should succeed on first attempt without correction
     fenced_provider = MockLLMProvider(
@@ -207,3 +210,57 @@ def test_free_fallback_and_daily_quota_limit(db):
         agent_service.generate_ideas(
             db, _request(workspace, niche, provider="groq"), str(user.id), factory, cfg=cfg
         )
+
+
+def test_exact_idea_count_correction_and_failure(db):
+    import json
+    from app.ai.providers.mock import _default_for_schema
+
+    user, workspace, niche = _setup(db)
+    one_idea = _default_for_schema(IdeaGenerationResult.model_json_schema())
+    schema_two = IdeaGenerationResult.model_json_schema()
+    schema_two["properties"]["ideas"]["minItems"] = 2
+    schema_two["properties"]["ideas"]["maxItems"] = 2
+    two_ideas = _default_for_schema(schema_two)
+
+    seen_prompts = []
+
+    class _CapturingMock(MockLLMProvider):
+        def generate(self, messages, config):
+            seen_prompts.append("\n".join(m.content for m in messages))
+            return super().generate(messages, config)
+
+    # 1 idea returned when 2 requested -> triggers bounded correction -> succeeds with accumulated tokens
+    correcting = _CapturingMock(
+        responses=[json.dumps(one_idea), json.dumps(two_ideas)],
+        input_tokens=45,
+        output_tokens=20,
+    )
+    ok_res = agent_service.generate_ideas(
+        db,
+        _request(workspace, niche, topic="Exact Count Success", number_of_ideas=2),
+        str(user.id),
+        lambda name, model: correcting,
+    )
+    assert ok_res.status == "succeeded"
+    assert len(ok_res.output["ideas"]) == 2
+    assert len(seen_prompts) == 2
+    assert "Expected exactly 2 ideas, got 1" in seen_prompts[1]
+    assert ok_res.input_tokens == 90 and ok_res.output_tokens == 40 and ok_res.total_tokens == 130
+
+    # Still returns 1 idea after bounded correction -> fails clearly, never succeeds incomplete
+    failing = MockLLMProvider(
+        responses=[json.dumps(one_idea), json.dumps(one_idea)],
+        input_tokens=30,
+        output_tokens=15,
+    )
+    fail_res = agent_service.generate_ideas(
+        db,
+        _request(workspace, niche, topic="Exact Count Fail", number_of_ideas=2),
+        str(user.id),
+        lambda name, model: failing,
+    )
+    assert fail_res.status == "failed"
+    assert fail_res.error_code == "STRUCTURED_OUTPUT_ERROR"
+    assert "Expected exactly 2 ideas, got 1" in (fail_res.error_message or "")
+    assert fail_res.input_tokens == 60 and fail_res.output_tokens == 30 and fail_res.total_tokens == 90

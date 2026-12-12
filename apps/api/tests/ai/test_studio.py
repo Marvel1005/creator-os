@@ -237,13 +237,21 @@ def test_strategy_hooks_and_script_grounding_flow(db):
                 "topic_fit_reason": "Highlights baseload reliability",
                 "platform_suitability": "Crisp opening contrast",
             },
+            {
+                "hook_id": "h3",
+                "hook_text": "One plant in Iceland runs on steam trapped miles underground.",
+                "hook_type": "story_driven",
+                "intended_audience_reaction": "Wonder",
+                "topic_fit_reason": "Real-world engineering scale",
+                "platform_suitability": "Visual documentary opener",
+            },
         ]
     })
     with_hooks = studio_service.generate_hooks(
         db, strat["id"], GenerateHooksRequest(count=3), str(user.id),
         lambda n, m: MockLLMProvider(content=hooks_payload),
     )
-    assert len(with_hooks["hooks"]) == 2
+    assert len(with_hooks["hooks"]) == 3
 
     regen_hook = json.dumps({
         "hook": {
@@ -626,3 +634,76 @@ def test_lite_mode_sqlite_wal_and_restart_persistence(tmp_path):
     assert detail["title"] == "Restart Persist"
     assert len(versions) == 1
     assert versions[0]["version_number"] == 1
+
+
+def test_exact_hook_count_correction_and_failure(db):
+    from app.ai.exceptions import StructuredOutputError
+
+    user, _ws, _niche, _topic, report, _sources, _claims = _setup_researched_topic(db)
+    strat = studio_service.generate_strategy(
+        db,
+        StudioContentConfig(
+            research_report_id=report.id,
+            platform="youtube_shorts",
+            content_format="quick_fact",
+            target_audience="Students",
+            target_duration_seconds=45,
+            tone="Crisp",
+            language="English",
+            content_objective="Hook viewers fast",
+        ),
+        str(user.id),
+        lambda n, m: MockLLMProvider(),
+    )
+
+    def _mk_hooks(n: int) -> str:
+        return json.dumps({
+            "hooks": [
+                {
+                    "hook_id": f"h{i}",
+                    "hook_text": f"Hook option number {i} for geothermal",
+                    "hook_type": "curiosity",
+                    "intended_audience_reaction": "Curiosity",
+                    "topic_fit_reason": "Matches subsurface heat topic",
+                    "platform_suitability": "Strong Shorts opener",
+                }
+                for i in range(1, n + 1)
+            ]
+        })
+
+    seen_prompts = []
+
+    class _CapturingMock(MockLLMProvider):
+        def generate(self, messages, config):
+            seen_prompts.append("\n".join(m.content for m in messages))
+            return super().generate(messages, config)
+
+    # 2 hooks returned when 3 requested -> bounded correction -> 3 hooks persisted + tokens summed
+    ok = studio_service.generate_hooks(
+        db,
+        strat["id"],
+        GenerateHooksRequest(count=3),
+        str(user.id),
+        lambda n, m: _CapturingMock(responses=[_mk_hooks(2), _mk_hooks(3)], input_tokens=30, output_tokens=15),
+    )
+    assert len(ok["hooks"]) == 3
+    assert len(seen_prompts) == 2
+    assert "Expected exactly 3 hooks, got 2" in seen_prompts[1]
+    latest_run = db.query(AgentRun).filter(AgentRun.agent_name == "studio_hooks").order_by(AgentRun.created_at.desc()).first()
+    assert latest_run is not None
+    assert latest_run.status == "succeeded"
+    assert latest_run.input_tokens == 60 and latest_run.output_tokens == 30 and latest_run.total_tokens == 90
+
+    # Still wrong count after bounded correction -> fails clearly & records accumulated tokens on failed run
+    with pytest.raises(StructuredOutputError, match="Expected exactly 4 hooks, got 2"):
+        studio_service.generate_hooks(
+            db,
+            strat["id"],
+            GenerateHooksRequest(count=4),
+            str(user.id),
+            lambda n, m: MockLLMProvider(responses=[_mk_hooks(2), _mk_hooks(2)], input_tokens=25, output_tokens=10),
+        )
+    failed_run = db.query(AgentRun).filter(AgentRun.agent_name == "studio_hooks").order_by(AgentRun.created_at.desc()).first()
+    assert failed_run is not None
+    assert failed_run.status == "failed"
+    assert failed_run.input_tokens == 50 and failed_run.output_tokens == 20 and failed_run.total_tokens == 70

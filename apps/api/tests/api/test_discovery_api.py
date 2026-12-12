@@ -59,7 +59,7 @@ def test_discover_topics_and_list(client, mock_factory):
     assert response.status_code == 200
     body = response.json()
     assert "topics" in body
-    assert len(body["topics"]) >= 1
+    assert len(body["topics"]) == 3
     topic_id = body["topics"][0]["id"]
 
     listed = client.get("/api/v1/discovery/topics", headers=headers)

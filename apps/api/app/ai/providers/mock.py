@@ -37,7 +37,9 @@ def _default_for_schema(schema: dict, depth: int = 0, root: dict | None = None) 
             for k, v in schema.get("properties", {}).items()
         }
     if kind == "array":
-        count = min(max(int(schema.get("minItems", 1)), 1), 3)
+        min_items = max(int(schema.get("minItems", 1)), 1)
+        max_items = int(schema["maxItems"]) if "maxItems" in schema else 20
+        count = max(1, min(min_items, max_items, 20))
         return [_default_for_schema(schema.get("items", {}), depth + 1, root) for _ in range(count)]
     if kind == "string":
         values = schema.get("enum")

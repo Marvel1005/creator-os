@@ -1,3 +1,4 @@
+import copy
 import re
 from collections.abc import Callable
 
@@ -88,7 +89,12 @@ def build_idea_graph(
             }
 
     def build_prompt(state: IdeaGraphState) -> dict:
-        schema = output_schema.model_json_schema()
+        schema = copy.deepcopy(output_schema.model_json_schema())
+        expected_count = state["request"].get("number_of_ideas")
+        if expected_count is not None and "ideas" in schema.get("properties", {}):
+            count_int = int(expected_count)
+            schema["properties"]["ideas"]["minItems"] = count_int
+            schema["properties"]["ideas"]["maxItems"] = count_int
         messages = build_idea_prompt(state["request"], schema)
         return {"messages": [m.model_dump() for m in messages], "response_schema": schema}
 
@@ -118,12 +124,21 @@ def build_idea_graph(
                 "status": "failed",
             }
 
+    def _validate_exact_ideas(cleaned: str, state: IdeaGraphState) -> BaseModel:
+        result = output_schema.model_validate_json(cleaned)
+        expected_count = state["request"].get("number_of_ideas")
+        if expected_count is not None and hasattr(result, "ideas"):
+            actual = len(getattr(result, "ideas"))
+            if actual != int(expected_count):
+                raise ValueError(f"Expected exactly {int(expected_count)} ideas, got {actual}")
+        return result
+
     def validate_output(state: IdeaGraphState) -> dict:
         if state.get("error_code"):
             return {}
         try:
             cleaned = _strip_code_fences(state["response"]["content"])
-            result = output_schema.model_validate_json(cleaned)
+            result = _validate_exact_ideas(cleaned, state)
             return {"output": result.model_dump(), "needs_correction": False, "error_code": None, "error_message": None}
         except (ValidationError, ValueError, KeyError) as exc:
             if isinstance(exc, ValidationError):
@@ -151,10 +166,11 @@ def build_idea_graph(
             merged_usage = _merge_usage(state.get("usage"), response)
             total_duration = int(state.get("duration_ms", 0)) + response.duration_ms
             try:
-                result = output_schema.model_validate_json(_strip_code_fences(response.content))
+                result = _validate_exact_ideas(_strip_code_fences(response.content), state)
             except (ValidationError, ValueError) as exc:
                 msg = _error_summary(exc) if isinstance(exc, ValidationError) else sanitize_error(exc, 300)
                 return {
+                    "response": response.model_dump(),
                     "correction_attempts": attempts,
                     "needs_correction": True,
                     "error_code": "STRUCTURED_OUTPUT_ERROR",

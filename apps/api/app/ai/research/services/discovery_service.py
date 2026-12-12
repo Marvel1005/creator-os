@@ -11,9 +11,9 @@ from datetime import datetime, timedelta, timezone
 import pydantic
 from sqlalchemy.orm import Session
 
-from app.ai.exceptions import AIError, InvalidInputError
-from app.ai.graphs.idea_graph import _strip_code_fences
-from app.ai.prompts.idea_generation import _safe
+from app.ai.exceptions import AIError, InvalidInputError, StructuredOutputError
+from app.ai.graphs.idea_graph import _merge_usage, _strip_code_fences
+from app.ai.prompts.idea_generation import _safe, build_messages_correction_prompt
 from app.ai.providers.base import sanitize_error
 from app.ai.research.schemas.agent_output import TopicDiscoveryRequest
 from app.ai.services import llm_service
@@ -119,6 +119,8 @@ def discover_topics(
             "properties": {
                 "topics": {
                     "type": "array",
+                    "minItems": int(request.number_of_topics),
+                    "maxItems": int(request.number_of_topics),
                     "items": {
                         "type": "object",
                         "properties": {
@@ -152,7 +154,7 @@ def discover_topics(
             Message(
                 role="user",
                 content=(
-                    f"Generate {int(request.number_of_topics)} original content topic ideas.\n"
+                    f"Generate exactly {int(request.number_of_topics)} original content topic ideas.\n"
                     "<user_data>\n"
                     f"niche_id: {_safe(request.niche_id, 36)}\n"
                     f"keywords: {_safe(keywords, 500)}\n"
@@ -189,10 +191,52 @@ def discover_topics(
         class _TopicsResult(pydantic.BaseModel):
             topics: list[_TopicItem]
 
-        result = _TopicsResult.model_validate_json(_strip_code_fences(response.content))
+        def _parse_exact_topics(raw_content: str) -> _TopicsResult:
+            parsed_res = _TopicsResult.model_validate_json(_strip_code_fences(raw_content))
+            if len(parsed_res.topics) != int(request.number_of_topics):
+                raise ValueError(
+                    f"Expected exactly {int(request.number_of_topics)} topics, got {len(parsed_res.topics)}"
+                )
+            return parsed_res
+
+        usage = {
+            "input_tokens": response.input_tokens,
+            "output_tokens": response.output_tokens,
+            "total_tokens": response.total_tokens,
+            "estimated_cost": response.estimated_cost,
+            "actual_cost": response.actual_cost,
+        }
+        total_duration = response.duration_ms
+        current_content = response.content
+        result: _TopicsResult | None = None
+        try:
+            result = _parse_exact_topics(current_content)
+        except (pydantic.ValidationError, ValueError) as exc:
+            last_err: Exception = exc
+            max_corrections = max(0, int(cfg.llm_max_correction_attempts))
+            for _attempt in range(max_corrections):
+                corr_messages = build_messages_correction_prompt(
+                    sanitize_error(last_err, 300), messages, current_content
+                )
+                corr_chars = sum(len(m.content) for m in corr_messages)
+                corr_est = estimate_cost(provider.name, provider.model, corr_chars, cfg=cfg)
+                llm_service.check_budget(
+                    db, provider, corr_est, cfg, workspace_id=request.workspace_id
+                )
+                corr_resp = provider.generate(corr_messages, ModelConfig(response_schema=schema))
+                usage = _merge_usage(usage, corr_resp)
+                total_duration += corr_resp.duration_ms
+                current_content = corr_resp.content
+                try:
+                    result = _parse_exact_topics(current_content)
+                    break
+                except (pydantic.ValidationError, ValueError) as exc2:
+                    last_err = exc2
+            if result is None:
+                raise StructuredOutputError(sanitize_error(last_err, 300)) from last_err
 
         created = []
-        for item in result.topics[: request.number_of_topics]:
+        for item in result.topics:
             topic = DiscoveredTopic(
                 workspace_id=request.workspace_id,
                 niche_id=request.niche_id,
@@ -225,12 +269,12 @@ def discover_topics(
             "topics": created,
             "provider": provider_name,
             "model": model_name,
-            "input_tokens": response.input_tokens,
-            "output_tokens": response.output_tokens,
-            "total_tokens": response.total_tokens,
-            "estimated_cost": response.estimated_cost,
-            "actual_cost": response.actual_cost,
-            "duration_ms": response.duration_ms,
+            "input_tokens": usage["input_tokens"],
+            "output_tokens": usage["output_tokens"],
+            "total_tokens": usage["total_tokens"],
+            "estimated_cost": usage["estimated_cost"],
+            "actual_cost": usage["actual_cost"],
+            "duration_ms": total_duration,
         }
     except AIError:
         raise

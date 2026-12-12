@@ -136,7 +136,7 @@ def test_studio_end_to_end_api_and_isolation(client, db, mock_factory):
         headers=headers,
     )
     assert hooks.status_code == 200
-    assert len(hooks.json()["hooks"]) >= 1
+    assert len(hooks.json()["hooks"]) == 4
 
     # 3. Create structured script (sync path)
     script_json = json.dumps({

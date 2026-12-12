@@ -170,3 +170,119 @@ def test_pg_studio_full_persistence_and_version_restore(pg_session):
     )
     assert meta["platform"] == "youtube_long"
     assert pg_session.query(ContentMetadata).filter(ContentMetadata.script_id == ready["id"]).count() == 1
+
+
+def test_pg_studio_isolation_concurrency_and_restart_persistence(pg_engine):
+    from concurrent.futures import ThreadPoolExecutor
+    from app.errors import NotFoundError
+    from app.models.user import User, Workspace
+
+    SessionFactory = sessionmaker(bind=pg_engine, expire_on_commit=False)
+    s = SessionFactory()
+    created_ws_ids: list[str] = []
+    created_user_ids: list[str] = []
+    try:
+        owner = create_user(
+            s, UserCreate(email=f"pg-owner-{uuid.uuid4()}@example.com", password="password123")
+        )
+        other = create_user(
+            s, UserCreate(email=f"pg-other-{uuid.uuid4()}@example.com", password="password123")
+        )
+        created_user_ids.extend([str(owner.id), str(other.id)])
+        ws = create_workspace(s, owner.id, WorkspaceCreate(name="PG Concurrent WS"))
+        created_ws_ids.append(str(ws.id))
+        niche = create_niche(s, ws.id, NicheCreate(name="PG Concurrent Niche"))
+
+        topic = DiscoveredTopic(
+            workspace_id=str(ws.id),
+            niche_id=str(niche.id),
+            title="PG Concurrency & Isolation",
+            description="Concurrency test topic",
+            content_angle="Deep dive",
+            suggested_format="deep_dive_explainer",
+            target_audience="Engineers",
+            why_relevant="Tests PG concurrent versions",
+            research_status="researched",
+            topic_status="approved",
+            input_payload={"keywords": ["postgres"]},
+        )
+        s.add(topic)
+        s.commit()
+        s.refresh(topic)
+
+        report = ResearchReport(
+            workspace_id=str(ws.id),
+            niche_id=str(niche.id),
+            topic_id=str(topic.id),
+            provider="wikipedia",
+            model="mock-model",
+            research_question="How does Postgres enforce FK & uniqueness?",
+            topic_overview="Postgres uses MVCC and unique indexes.",
+            key_findings=["MVCC snapshots"],
+            research_confidence="high",
+            input_payload={"topic_id": str(topic.id)},
+            status="succeeded",
+            started_at=datetime.now(timezone.utc),
+            completed_at=datetime.now(timezone.utc),
+        )
+        s.add(report)
+        s.commit()
+        s.refresh(report)
+
+        queued = studio_service.create_queued_script(
+            s, CreateScriptRequest(research_report_id=str(report.id), platform="youtube_long"), str(owner.id)
+        )
+        ready = studio_service.execute_script(
+            s, queued["id"], str(owner.id), lambda n, m: MockLLMProvider()
+        )
+        script_id = ready["id"]
+        owner_id = str(owner.id)
+        other_id = str(other.id)
+
+        # Workspace isolation check
+        with pytest.raises(NotFoundError):
+            studio_service.get_script_detail(s, script_id, other_id)
+        s.close()
+
+        # Concurrent version creation across separate PostgreSQL sessions
+        def _save_in_thread(idx: int) -> int:
+            ts = SessionFactory()
+            try:
+                res = studio_service.save_version(
+                    ts, script_id, SaveVersionRequest(change_summary=f"PG concurrent {idx}"), owner_id
+                )
+                return int(res["version_number"])
+            finally:
+                ts.close()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            nums = list(pool.map(_save_in_thread, [1, 2]))
+        assert sorted(nums) == [2, 3]
+
+        # Restart persistence: brand-new engine & session reads committed versions + metadata
+        fresh_engine = create_engine(DB_URL, pool_pre_ping=True)
+        try:
+            FreshSession = sessionmaker(bind=fresh_engine, expire_on_commit=False)
+            fs = FreshSession()
+            try:
+                versions = studio_service.list_versions(fs, script_id, owner_id)
+                assert [v["version_number"] for v in versions] == [3, 2, 1]
+            finally:
+                fs.close()
+        finally:
+            fresh_engine.dispose()
+    finally:
+        cleanup = SessionFactory()
+        try:
+            from app.services.workspace_service import delete_workspace
+            for wid in created_ws_ids:
+                ws_obj = cleanup.query(Workspace).filter(Workspace.id == wid).first()
+                if ws_obj is not None:
+                    delete_workspace(cleanup, wid, ws_obj.owner_id)
+            for uid in created_user_ids:
+                u_obj = cleanup.query(User).filter(User.id == uid).first()
+                if u_obj is not None:
+                    cleanup.delete(u_obj)
+            cleanup.commit()
+        finally:
+            cleanup.close()

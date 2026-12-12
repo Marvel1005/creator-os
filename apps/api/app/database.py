@@ -39,10 +39,13 @@ def get_db():
         db.close()
 
 
-def init_sqlite_db() -> None:
-    """Ensure tables exist when running in zero-Docker SQLite Lite Mode."""
-    if not _is_sqlite:
-        return
+def init_sqlite_db(target_engine=None) -> list[int]:
+    """Ensure tables exist and apply versioned SQLite upgrades in Lite Mode."""
+    active_engine = target_engine or engine
+    if active_engine.dialect.name != "sqlite":
+        return []
     import app.models  # noqa: F401
+    from app.sqlite_migrations import run_sqlite_migrations
 
-    Base.metadata.create_all(bind=engine)
+    Base.metadata.create_all(bind=active_engine)
+    return run_sqlite_migrations(active_engine)
