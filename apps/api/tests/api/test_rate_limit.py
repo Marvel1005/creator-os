@@ -1,5 +1,6 @@
 """Rate limiting tests (Redis-backed sliding window, no paid APIs)."""
 
+from types import SimpleNamespace
 import uuid
 
 import pytest
@@ -8,6 +9,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app.ai.providers.base import ProviderAvailability
 from app.config import settings
 from app.database import get_db
 from app.main import app
@@ -46,6 +48,19 @@ def rate_limited_client(monkeypatch):
     monkeypatch.setattr(settings, "rate_limit_window_seconds", 60)
     fake_redis = FakeRedis()
     monkeypatch.setattr("app.security.rate_limit.get_redis", lambda: fake_redis)
+    monkeypatch.setattr(
+        "app.security.rate_limit.time",
+        SimpleNamespace(time=lambda: 1_700_000_000.0),
+    )
+    monkeypatch.setattr(
+        "app.ai.providers.ollama.OllamaProvider.check_availability",
+        lambda self: ProviderAvailability(
+            configured=True,
+            connected=False,
+            models=[],
+            detail="mocked offline",
+        ),
+    )
 
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     from app import models  # noqa: F401
