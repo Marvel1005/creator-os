@@ -63,6 +63,13 @@ class Settings(BaseSettings):
     pricing_verified_at: str = "2026-12-10"
     pricing_source_url: str = "https://ai.google.dev/gemini-api/docs/pricing"
 
+    # Phase 3 — Discovery & Research
+    research_provider: str = "wikipedia"
+    research_external_search_url: str = ""
+    research_external_search_key: str = ""
+    research_max_results: int = 10
+    research_timeout_seconds: int = 30
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

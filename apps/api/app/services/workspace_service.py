@@ -1,5 +1,11 @@
 from app.errors import NotFoundError
 from app.models.agent_run import AgentRun
+from app.models.discovery import (
+    DiscoveredTopic,
+    ResearchClaim,
+    ResearchReport,
+    ResearchSource,
+)
 from app.models.provider_usage import ProviderUsage
 from app.models.user import Niche, Workspace
 from app.schemas.niche import NicheCreate, NicheRead, NicheUpdate
@@ -43,6 +49,23 @@ def update_workspace(db: Session, workspace_id, owner_id, data: WorkspaceUpdate)
 
 def delete_workspace(db: Session, workspace_id, owner_id) -> None:
     workspace = get_workspace(db, workspace_id, owner_id)
+    report_ids = [
+        row[0]
+        for row in db.query(ResearchReport.id).filter(ResearchReport.workspace_id == workspace_id).all()
+    ]
+    if report_ids:
+        db.query(ResearchClaim).filter(ResearchClaim.research_report_id.in_(report_ids)).delete(
+            synchronize_session=False
+        )
+        db.query(ResearchSource).filter(ResearchSource.research_report_id.in_(report_ids)).delete(
+            synchronize_session=False
+        )
+        db.query(ResearchReport).filter(ResearchReport.workspace_id == workspace_id).delete(
+            synchronize_session=False
+        )
+    db.query(DiscoveredTopic).filter(DiscoveredTopic.workspace_id == workspace_id).delete(
+        synchronize_session=False
+    )
     run_ids = [
         row[0]
         for row in db.query(AgentRun.id).filter(AgentRun.workspace_id == workspace_id).all()
