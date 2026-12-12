@@ -45,9 +45,24 @@ app/api/v1/routes/{ai,agents}.py
 apps/web/app/ai/{settings,playground}/page.tsx
 ```
 
+## Phase 3 additions
+
+```
+apps/api/app/ai/research/
+  providers/   base + factory + wikipedia / external / mock research adapters
+  schemas/     ResearchQuery, SourceRetrieval, TopicDiscoveryRequest, ResearchRequest
+  graphs/      research_graph (validate → retrieve → normalize → extract → match → issues → score → build → persist)
+  services/    discovery_service (topic discovery), research_service (report lifecycle & recovery)
+  utils/       source_normalizer.py (normalization + URL deduplication)
+app/models/discovery.py
+app/api/v1/routes/discovery.py
+app/workers/dispatcher.py (local thread pool vs Celery routing for ideas & research)
+apps/web/app/ai/discovery/page.tsx
+```
+
 The graph never writes to the database directly — persistence is an application
-service callback. There is no LangGraph checkpointer: `agent_runs` is the single
-execution history.
+service callback. There is no LangGraph checkpointer: `agent_runs` and
+`research_reports` are the single execution histories.
 
 ## Architectural rules (Phase 1)
 

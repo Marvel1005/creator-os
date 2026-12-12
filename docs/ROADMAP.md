@@ -6,8 +6,8 @@
 ## Phase 2 — AI foundation ✅
 - LLM provider abstraction, Ollama, optional Gemini, LangGraph orchestration, agent run tracking, structured outputs, cost tracking.
 
-## Phase 3 — Discovery and research
-- Topic discovery, research sources/reports, fact extraction, idea scoring.
+## Phase 3 — Discovery and research ✅
+- Topic discovery, Wikipedia + optional external research providers, source normalization/dedup, LangGraph claim extraction/scoring, research reports, `/ai/discovery` UI.
 
 ## Phase 4 — Content studio
 - Script generation/editing/versioning, storyboard, captions, platform formatting.

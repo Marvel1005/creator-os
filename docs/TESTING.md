@@ -7,15 +7,14 @@ cd apps/api
 python -m pytest
 ```
 
-Phase 2 coverage (45 tests total):
+Current coverage (98 tests collected; **93 passed, 5 PostgreSQL integration tests skipped when PostgreSQL is offline**):
 
-- Phase 1: health, auth, workspace/niche CRUD.
-- AI provider tests: Ollama parsing/unavailable/timeout/malformed, Gemini
-  normalization/credentials/redaction, mock success/failure.
-- Agent tests: success, invalid output, ownership, persistence, bounded retry.
-- Cost tests: local zero cost, configurable pricing, unknown pricing, budget gates.
-- API tests: authentication, workspace isolation, generate/list/detail/retry,
-  secret redaction.
+- Phase 1: health, auth, workspace/niche CRUD + ownership/IDOR & cascade deletion.
+- AI provider tests: Ollama, Gemini (paid + free tier), Groq/OpenRouter/Cerebras OpenAI-compatible adapters, key redaction, mock.
+- Agent & worker recovery tests: idea generation, markdown fence stripping, context-preserving correction, token accumulation, free fallback chain, daily quota guard, expired lease recovery, rate limiting.
+- Cost tests: local zero cost, configurable pricing, unknown pricing, budget gates, current-month workspace-scoped `monthly_spend()`.
+- Phase 3 discovery & research tests: Wikipedia/external/mock providers, source normalization/dedup, topic discovery, research report execution/retry, ownership isolation, API validation.
+- PostgreSQL integration tests (`test_postgres_integration.py`, `test_postgres_discovery.py`): skip cleanly unless PostgreSQL is reachable on `localhost:5432` (or set `REQUIRE_PG_TESTS=1`).
 
 Run with the D-drive venv:
 

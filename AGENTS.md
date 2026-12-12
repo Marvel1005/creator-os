@@ -37,6 +37,14 @@ npm run build
 npm run dev
 ```
 
+Lite / zero-Docker mode (from `apps/api`):
+
+```bash
+# Copy .env.lite.example -> apps/api/.env (SQLite WAL + TASK_BACKEND=local)
+alembic upgrade head
+python -m uvicorn app.main:app --reload
+```
+
 ## Hard rules
 
 - No fake/hardcoded data presented as real.

@@ -36,16 +36,31 @@ Base path: `/api/v1`.
 
 - `GET /api/v1/ai/providers` → provider status/capabilities/models (no secrets)
 - `GET /api/v1/ai/ollama/status` → connectivity and installed models
+- `GET /api/v1/ai/usage/summary` → current month spend, budget, daily run count, and active `task_backend`
+- `GET /api/v1/ai/workers/health` → local in-process runner or Celery worker status
 
 ### Agents (Bearer required)
 
-- `POST /api/v1/agents/ideas/generate` → structured idea generation (synchronous, timeout-bounded)
+- `POST /api/v1/agents/ideas/generate` → structured idea generation (`background=true` default, or `background=false` synchronous)
 - `GET /api/v1/agents/runs` → authorized agent runs (optional `workspace_id`, `limit`, `offset`)
 - `GET /api/v1/agents/runs/{id}` → execution details
 - `POST /api/v1/agents/runs/{id}/retry` → bounded retry of a failed run
 
+## Phase 3 implemented endpoints
+
+### Discovery & Research (Bearer required)
+
+- `POST /api/v1/discovery/topics` → discover and persist niche topic opportunities
+- `GET /api/v1/discovery/topics` → list authorized topics (optional `niche_id`, `research_status`, `topic_status`)
+- `GET /api/v1/discovery/topics/{topic_id}` → get single topic
+- `PATCH /api/v1/discovery/topics/{topic_id}/status` → update topic status (`saved|researched|approved|rejected` via query or JSON body)
+- `POST /api/v1/discovery/research` → queue or run topic research (`background=true` default)
+- `GET /api/v1/discovery/research` → list authorized research reports
+- `GET /api/v1/discovery/research/{report_id}` → get report with persisted sources & claims
+- `POST /api/v1/discovery/research/{report_id}/retry` → bounded retry of a failed report
+
 AI errors use the same envelope with codes such as `PROVIDER_UNAVAILABLE`,
-`PROVIDER_TIMEOUT`, `STRUCTURED_OUTPUT_ERROR` and `BUDGET_EXCEEDED`.
+`PROVIDER_TIMEOUT`, `PROVIDER_RATE_LIMITED`, `STRUCTURED_OUTPUT_ERROR`, and `BUDGET_EXCEEDED`.
 
 ## Error format
 
