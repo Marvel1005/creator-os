@@ -17,7 +17,7 @@
 - MediaAsset registry (filesystem storage, content-addressed dedup, provenance/license tracking).
 - Voiceover, image, stock search/download, asset library, scene-to-asset linking.
 - Per-asset regeneration, deletion, idempotency, usage/cost accounting, Lite + Celery.
-- Media Studio UI (`/ai/media`). Real adapters pending credentials; never silently fall back to paid.
+- Media Studio UI (`/ai/media`). Real adapters live-tested: Edge-TTS (voice) and Pollinations (images) both produce real usable assets at $0 cost; Pexels stock is implemented but not live-tested (no `PEXELS_API_KEY` configured). Never silently fall back to paid.
 
 ## Phase 6 — Video production
 - FFmpeg rendering, subtitles, overlays, presets.

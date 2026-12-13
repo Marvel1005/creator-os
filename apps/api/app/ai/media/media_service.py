@@ -607,10 +607,19 @@ def download_stock(
         )
         raise
 
-    # Mock/download adapters return metadata only; no bytes to store for stock
-    # previews (they are remote URLs). Record the asset as a pointer.
-    stored_path = f"stock/{stock_provider.name}/{asset.id}"
+    import pathlib
+
+    # Persist selected stock media locally (not just a remote URL pointer) when
+    # the adapter returned downloadable bytes.
+    content_bytes = download_info.get("content_bytes")
+    stored_path = None
     mime = download_info.get("mime_type") or asset.mime_type or "application/octet-stream"
+    file_size = download_info.get("file_size_bytes")
+    if content_bytes:
+        stored_path_obj, file_size = store_bytes(content_bytes, "stock", mime)
+        stored_path = str(stored_path_obj)
+    else:
+        stored_path = f"stock/{stock_provider.name}/{asset.id}"
 
     db_asset = MediaAsset(
         workspace_id=script.workspace_id,
@@ -621,9 +630,9 @@ def download_stock(
         provider=stock_provider.name,
         model=stock_provider.model,
         storage_path=stored_path,
-        storage_url=asset.url,
+        storage_url=media_url_for(stored_path) if stored_path else asset.url,
         mime_type=mime,
-        file_size_bytes=download_info.get("file_size_bytes"),
+        file_size_bytes=file_size,
         width=asset.width,
         height=asset.height,
         cost=0,

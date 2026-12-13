@@ -75,10 +75,31 @@ class PexelsProvider(BaseStockProvider):
             raise InvalidInputError(
                 "Stock assets must be explicitly authorized before download"
             )
+        if not self.api_key:
+            raise ProviderUnavailableError("Pexels API key is not configured")
+        headers = {"Authorization": self.api_key}
+        try:
+            with httpx.Client(timeout=settings.media_timeout_seconds) as client:
+                response = client.get(asset.url, headers=headers)
+                response.raise_for_status()
+                data = response.content
+        except httpx.HTTPStatusError as exc:
+            raise ProviderError(f"Pexels download returned HTTP {exc.response.status_code}") from exc
+        except httpx.RequestError as exc:
+            raise ProviderUnavailableError(f"Cannot download from Pexels: {exc}") from exc
+
+        if not data or len(data) < 100:
+            raise ProviderError("Pexels returned an empty or invalid asset")
+
+        mime_type = (
+            response.headers.get("content-type") or asset.mime_type or "application/octet-stream"
+        )
         return {
             "asset_id": asset.id,
             "storage_path": f"pexels-download/{asset.id}",
-            "mime_type": asset.mime_type or "image/jpeg",
+            "mime_type": mime_type,
+            "file_size_bytes": len(data),
+            "content_bytes": data,
             "source_url": asset.url,
             "source_creator": asset.creator,
             "source_license": asset.license,

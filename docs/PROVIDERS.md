@@ -32,11 +32,21 @@ Provider interfaces are designed so a provider being unavailable never silently 
 
 - **TTS** (`TTS_PROVIDER`):
   - `mock`: deterministic, network-free, generates WAV audio; test-only, disabled in production.
-  - `edge_tts`: Microsoft Edge online TTS (free, no API key); lazy-imported, selected only when `TTS_PROVIDER=edge_tts` and `edge-tts` is installed.
+  - `edge_tts`: Microsoft Edge online TTS (free, no API key). Lazy-imported; selected only when `TTS_PROVIDER=edge_tts` and the optional `edge-tts` package is installed. Live-tested with `qwen`/Edge voices: playable MP3, per-voice/language/speed selection, file persistence, $0 cost. Honors `TTS_VOICE` and per-request voice/speed/language. Commercial-use rights depend on Microsoft's Edge-TTS terms and are recorded per-asset, never assumed.
 - **Images** (`IMAGE_PROVIDER`):
   - `mock`: deterministic PNG visuals; test-only, disabled in production.
+  - `pollinations`: Pollinations classic image API (`https://image.pollinations.ai/prompt/{prompt}`), free, no API key. Lazy-imported (uses `httpx` only); selected only when `IMAGE_PROVIDER=pollinations`. Live-tested with `flux`: real JPEG images at requested dimensions, $0 cost. Free tier is anonymous and rate-limited (one request at a time, ≥45s apart; `402 Payment Required` beyond limit). No uptime guarantee. Commercial-use rights depend on Pollinations' Terms of Service and are recorded per-asset, never assumed. `IMAGE_MODEL` selects the model (default `flux`).
 - **Stock media** (`STOCK_PROVIDER`):
   - `mock`: deterministic search results; test-only, disabled in production.
-  - `pexels`: Pexels API search; credential-gated (`PEXELS_API_KEY`), downloads require explicit authorization; license/creator recorded as provenance, never assumed to be commercial-use.
+  - `pexels`: Pexels API search; credential-gated (`PEXELS_API_KEY`), downloads require explicit authorization; downloads now store the asset bytes locally with license/creator provenance. **Not live-tested: no `PEXELS_API_KEY` is configured.** License/creator recorded as provenance, never assumed to be commercial-use.
 
 Mock providers generate real files but deterministic content. Real adapters are opt-in and never silently substituted. Unknown licence is never treated as permission (see COPYRIGHT_POLICY).
+
+## Live-test summary (Phase 5.1)
+
+| Category | Provider | Status | Notes |
+|---|---|---|---|
+| Voice | Edge-TTS | Live-tested | Playable MP3, all content styles, $0 |
+| AI image | Pollinations (flux) | Live-tested | Real JPEG, 512x512, $0; free-tier rate-limited |
+| Stock | Pexels | Blocked | `PEXELS_API_KEY` not configured |
+

@@ -14,6 +14,7 @@ from collections.abc import Callable
 from app.ai.exceptions import ProviderUnavailableError
 from app.ai.media.providers.base import BaseMediaProvider
 from app.ai.media.providers.images.mock import MockImageProvider
+from app.ai.media.providers.images.pollinations import PollinationsImageProvider
 from app.ai.media.providers.stock.mock import MockStockProvider
 from app.ai.media.providers.stock.pexels import PexelsProvider
 from app.ai.media.providers.tts.edge_tts import EdgeTTSProvider
@@ -53,6 +54,8 @@ def get_media_provider(media_type: str, name: str | None = None, cfg=None) -> Ba
             if cfg.app_env == "production":
                 raise ProviderUnavailableError("Mock provider is disabled in production")
             return MockImageProvider(cfg)
+        if provider_name == "pollinations":
+            return PollinationsImageProvider(cfg)
         raise ProviderUnavailableError(f"Unknown image provider: {provider_name}")
 
     if media_type == "stock":
