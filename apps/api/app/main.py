@@ -11,6 +11,7 @@ from app.api.v1.niches import router as niches_router
 from app.api.v1.routes.ai import router as ai_router
 from app.api.v1.routes.agents import router as agents_router
 from app.api.v1.routes.discovery import router as discovery_router
+from app.api.v1.routes.media import router as media_router
 from app.api.v1.routes.studio import router as studio_router
 from app.api.v1.workspaces import router as workspaces_router
 from app.ai.exceptions import AIError
@@ -99,3 +100,4 @@ app.include_router(ai_router, prefix="/api/v1")
 app.include_router(agents_router, prefix="/api/v1")
 app.include_router(discovery_router, prefix="/api/v1")
 app.include_router(studio_router, prefix="/api/v1")
+app.include_router(media_router, prefix="/api/v1")

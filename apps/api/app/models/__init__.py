@@ -7,6 +7,7 @@ from app.models.discovery import (
     ResearchSource,
 )
 from app.models.provider_usage import ProviderUsage
+from app.models.media import MediaAsset
 from app.models.studio import (
     ContentMetadata,
     ContentStrategy,
@@ -32,4 +33,5 @@ __all__ = [
     "ScriptVersion",
     "StoryboardScene",
     "ContentMetadata",
+    "MediaAsset",
 ]

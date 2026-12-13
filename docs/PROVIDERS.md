@@ -27,3 +27,16 @@ Unknown pricing is reported as `None` (unknown), never as free.
 ## Rule
 
 Provider interfaces are designed so a provider being unavailable never silently substitutes another paid provider. An unconfigured provider returns an honest unavailable status.
+
+## Media providers (Phase 5)
+
+- **TTS** (`TTS_PROVIDER`):
+  - `mock`: deterministic, network-free, generates WAV audio; test-only, disabled in production.
+  - `edge_tts`: Microsoft Edge online TTS (free, no API key); lazy-imported, selected only when `TTS_PROVIDER=edge_tts` and `edge-tts` is installed.
+- **Images** (`IMAGE_PROVIDER`):
+  - `mock`: deterministic PNG visuals; test-only, disabled in production.
+- **Stock media** (`STOCK_PROVIDER`):
+  - `mock`: deterministic search results; test-only, disabled in production.
+  - `pexels`: Pexels API search; credential-gated (`PEXELS_API_KEY`), downloads require explicit authorization; license/creator recorded as provenance, never assumed to be commercial-use.
+
+Mock providers generate real files but deterministic content. Real adapters are opt-in and never silently substituted. Unknown licence is never treated as permission (see COPYRIGHT_POLICY).

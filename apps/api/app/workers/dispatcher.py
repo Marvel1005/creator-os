@@ -105,3 +105,36 @@ def dispatch_studio_script(script_id: str, user_id: str, cfg=settings) -> str:
         _run_local_studio_script, script_id, user_id
     )
     return task_id
+
+
+def _run_local_media_generation(script_id: str, user_id: str) -> None:
+    from app.ai.media import media_service
+    from app.ai.providers.factory import get_provider
+    from app.database import SessionLocal
+
+    db = SessionLocal()
+    try:
+        media_service.execute_media_generation(db, script_id, user_id, get_provider)
+    except Exception as exc:
+        # Worker boundary: record failure on a best-effort basis. Individual
+        # asset failures are already tracked inside execute_media_generation.
+        raise
+    finally:
+        db.close()
+
+
+def dispatch_media_generation(script_id: str, user_id: str, cfg=settings) -> str:
+    """Dispatch background media generation for a script via local thread pool or Celery."""
+    backend = (cfg.task_backend or "local").lower()
+    if backend == "celery":
+        from app.workers.tasks import media_generation_task
+
+        task_id = str(uuid.uuid4())
+        media_generation_task.apply_async(args=[script_id, user_id], task_id=task_id)
+        return task_id
+
+    task_id = str(uuid.uuid4())
+    _get_local_executor(cfg.local_worker_threads).submit(
+        _run_local_media_generation, script_id, user_id
+    )
+    return task_id

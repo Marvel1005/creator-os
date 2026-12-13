@@ -111,3 +111,34 @@ def studio_script_task(self, script_id: str, user_id: str) -> dict:
     finally:
         db.close()
 
+
+@celery_app.task(
+    bind=True,
+    name="creatoros.media_generation",
+    max_retries=2,
+    default_retry_delay=2,
+)
+def media_generation_task(self, script_id: str, user_id: str) -> dict:
+    """Execute one persisted media generation run for a script."""
+    from app.ai.media import media_service
+    from app.ai.providers.factory import get_provider
+    from app.database import SessionLocal
+
+    db = SessionLocal()
+    try:
+        result = media_service.execute_media_generation(db, script_id, user_id, get_provider)
+        logger.info("media generation %s complete: %d generated, %d errors", script_id, len(result.get("generated", [])), len(result.get("errors", [])))
+        return {
+            "script_id": script_id,
+            "generated": len(result.get("generated", [])),
+            "errors": len(result.get("errors", [])),
+            "complete": result.get("complete", False),
+        }
+    except Exception as exc:
+        logger.warning("media generation %s failed: %s", script_id, exc.__class__.__name__)
+        if self.request.retries < self.max_retries:
+            raise self.retry(exc=exc, countdown=2 ** (self.request.retries + 1))
+        raise
+    finally:
+        db.close()
+

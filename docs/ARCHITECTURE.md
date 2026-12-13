@@ -79,6 +79,36 @@ apps/web/app/ai/studio/page.tsx
 apps/web/components/studio/{ResearchInspector,ScriptEditor,StoryboardEditor,MetadataEditor,VersionHistoryPanel}.tsx
 ```
 
+## Phase 5 additions
+
+```
+apps/api/app/ai/media/
+  storage.py           filesystem storage, content-addressed dedup, safe cleanup
+  media_service.py     requirements, voiceover, image, stock, asset CRUD, regeneration
+  schemas.py           API request/result schemas
+  providers/
+    base.py            BaseMediaProvider, capabilities, availability
+    tts/               base + mock (+ optional edge_tts)
+    images/            base + mock
+    stock/             base + mock (+ optional pexels)
+    factory.py         get_media_provider(media_type, name, cfg)
+app/models/media.py    MediaAsset table (workspace/script ownership, provenance)
+alembic/versions/0007_media_assets.py
+app/api/v1/routes/media.py   /api/v1/media/* routes
+app/workers/dispatcher.py      dispatch_media_generation (local + Celery)
+app/workers/tasks.py           media_generation_task
+app/workers/celery_app.py      media queue route
+apps/web/app/ai/media/page.tsx Media Studio UI
+apps/web/lib/api.ts            media types
+```
+
+Every media generation job creates a persisted `AgentRun` (budget gates, usage/cost
+accounting, stale-run recovery apply uniformly). Assets are immutable files on
+configurable filesystem storage; regeneration creates a new row + file and never
+overwrites. Providers are never silently substituted; mock adapters are
+test-only and disabled in production.
+
+
 Every Content Studio LLM call executes via `AgentRun` + `llm_service.generate()` so budget
 gates, daily free-tier limits, free-only fallback chains, and `provider_usage` records apply uniformly.
 

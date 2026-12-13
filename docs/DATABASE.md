@@ -41,6 +41,10 @@ Phase 4 tables (migration `0006`):
 - `storyboard_scenes`: workspace/script FKs (cascade delete), `scene_number`, `section_id`, visual/shot/camera/transition/duration fields, `stock_keywords`, `image_prompt`, `edit_source`.
 - `content_metadata`: workspace/script FKs (cascade delete), platform, `title_options`, description, captions, chapters, hashtags, keywords, `cta_text`, `pinned_comment`, `edit_source`.
 
+## Phase 5 tables (migration `0007`):
+
+- `media_assets`: workspace/script FKs (cascade delete), optional `section_id`/`scene_id`, `asset_type` (tts|image|stock), provider/model, filesystem `storage_path`/`storage_url`, mime type, size/dimensions/duration, cost, `generation_settings`, status, error fields, source URL/creator/license/provenance, `idempotency_key`, `celery_task_id`, timestamps.
+
 ## Conventions
 
 - UUID primary keys.

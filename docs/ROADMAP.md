@@ -12,8 +12,12 @@
 ## Phase 4 — Content studio ✅
 - Research-grounded content strategy, multi-hook generation, structured scripts, section editing/regeneration, immutable script versioning/compare/restore, storyboard scenes, platform metadata, `/ai/studio` UI.
 
-## Phase 5 — Media generation
-- Video/image/voice provider interfaces, mock providers, real adapters pending credentials.
+## Phase 5 — Media Generation Engine ✅
+- Media provider interfaces (TTS, images, stock) + deterministic mock adapters.
+- MediaAsset registry (filesystem storage, content-addressed dedup, provenance/license tracking).
+- Voiceover, image, stock search/download, asset library, scene-to-asset linking.
+- Per-asset regeneration, deletion, idempotency, usage/cost accounting, Lite + Celery.
+- Media Studio UI (`/ai/media`). Real adapters pending credentials; never silently fall back to paid.
 
 ## Phase 6 — Video production
 - FFmpeg rendering, subtitles, overlays, presets.

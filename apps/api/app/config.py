@@ -73,6 +73,23 @@ class Settings(BaseSettings):
     research_max_results: int = 10
     research_timeout_seconds: int = 30
 
+    # Phase 5 — Media Generation Engine
+    media_storage_path: str = "./storage/media"
+    media_base_url: str = "/media"
+    tts_provider: str = "mock"
+    tts_model: str = "mock-tts"
+    tts_voice: str = "default"
+    image_provider: str = "mock"
+    image_model: str = "mock-image"
+    stock_provider: str = "mock"
+    pexels_api_key: str = ""
+    pexels_base_url: str = "https://api.pexels.com/v1"
+    pixabay_api_key: str = ""
+    pixabay_base_url: str = "https://pixabay.com/api"
+    media_timeout_seconds: int = 120
+    media_max_retries: int = 2
+    allow_paid_media_providers: bool = False
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

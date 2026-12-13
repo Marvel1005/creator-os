@@ -94,6 +94,21 @@ AI errors use the same envelope with codes such as `PROVIDER_UNAVAILABLE`,
 - `GET /api/v1/studio/scripts/{script_id}/versions/{version_number}` → get version
 - `POST /api/v1/studio/scripts/{script_id}/versions/{version_number}/restore` → restore version as a new draft version
 
+## Phase 5 implemented endpoints
+
+### Media (Bearer required)
+
+- `GET /api/v1/media/providers` → media provider status/capabilities (no secrets)
+- `POST /api/v1/media/scripts/{script_id}/voiceover` → generate TTS narration for a section
+- `POST /api/v1/media/scripts/{script_id}/scenes/{scene_id}/image` → generate AI image for a storyboard scene
+- `GET /api/v1/media/scripts/{script_id}/stock/search` → search stock media by keyword
+- `POST /api/v1/media/scripts/{script_id}/stock/download` → download an explicitly authorized stock asset
+- `GET /api/v1/media/scripts/{script_id}/assets` → list media assets (filter by type/section/scene)
+- `GET /api/v1/media/assets/{asset_id}` → asset detail incl. provenance & license
+- `POST /api/v1/media/assets/{asset_id}/regenerate` → regenerate a single asset (new row/file)
+- `DELETE /api/v1/media/assets/{asset_id}` → delete asset file + row
+- `POST /api/v1/media/scripts/{script_id}/generate` → background: generate all missing media
+
 ## Error format
 
 All errors return:

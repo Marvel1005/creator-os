@@ -382,3 +382,97 @@ export type VersionCompareResult = {
   to_title: string;
   section_diffs: Array<{ section_id: string; change: string; from?: ScriptSection; to?: ScriptSection }>;
 };
+
+export type MediaProviderInfo = {
+  media_type: "tts" | "image" | "stock";
+  name: string;
+  configured: boolean;
+  enabled: boolean;
+  status: string;
+  capabilities: {
+    local: boolean;
+    paid: boolean;
+    generates_audio: boolean;
+    generates_images: boolean;
+    searches_stock: boolean;
+  };
+  detail: string;
+};
+
+export type MediaAssetItem = {
+  id: string;
+  workspace_id: string;
+  script_id: string;
+  section_id: string | null;
+  scene_id: string | null;
+  asset_type: "tts" | "image" | "stock";
+  provider: string;
+  model: string;
+  storage_path: string;
+  storage_url: string;
+  mime_type: string;
+  file_size_bytes: number | null;
+  width: number | null;
+  height: number | null;
+  duration_seconds: number | null;
+  cost: number;
+  generation_settings: Record<string, unknown>;
+  status: "pending" | "generating" | "ready" | "failed";
+  error_code: string | null;
+  error_message: string | null;
+  source_url: string | null;
+  source_creator: string | null;
+  source_license: string | null;
+  source_provenance: Record<string, unknown>;
+  created_at: string | null;
+  updated_at: string | null;
+};
+
+export type MediaSceneAsset = {
+  scene_id: string;
+  scene_number: number;
+  section_id: string;
+  image_prompt: string | null;
+  stock_keywords: string[];
+  estimated_duration_seconds: number;
+  media_needed: string;
+  asset: MediaAssetItem | null;
+  stock_asset: MediaAssetItem | null;
+  status: string;
+};
+
+export type MediaSectionAsset = {
+  section_id: string;
+  heading: string;
+  narration_text: string;
+  estimated_duration_seconds: number | null;
+  media_needed: string;
+  asset: MediaAssetItem | null;
+  status: string;
+};
+
+export type MediaRequirements = {
+  script_id: string;
+  workspace_id: string;
+  sections: MediaSectionAsset[];
+  scenes: MediaSceneAsset[];
+};
+
+export type StockAssetItem = {
+  id: string;
+  title: string;
+  url: string;
+  preview_url: string | null;
+  provider: string;
+  license: string;
+  creator: string | null;
+  width: number | null;
+  height: number | null;
+  source_provenance: Record<string, unknown>;
+};
+
+export type StockSearchResult = {
+  query: string;
+  total: number;
+  assets: StockAssetItem[];
+};
