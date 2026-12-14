@@ -403,6 +403,14 @@ def create_render_job(
         db.commit()
         db.refresh(render)
 
+    # New render invalidates prior pending approvals for this script (content
+    # is being regenerated, so old approvals no longer bind).
+    from app.ai.video.approval_service import invalidate_approvals_for_script
+
+    invalidate_approvals_for_script(
+        db, str(script.id), user_id, exclude_render_id=str(render.id)
+    )
+
     return to_read(render)
 
 

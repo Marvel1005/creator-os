@@ -161,6 +161,40 @@ demand or rechecked after corrections. Reports use PASS/WARNING/FAIL with
 severity, evidence and suggested fixes. Unknown licences are never treated as
 permission. Failed videos are never silently approved.
 
+
+## Phase 8 additions
+
+```
+apps/api/app/ai/video/approval_service.py  Approval state machine
+                                             (pending -> approved|rejected|
+                                             changes_requested), QA gate,
+                                             resubmission, invalidation on new
+                                             render/content change
+app/models/video.py                        VideoApproval table (workspace/
+                                             render/script ownership, decision,
+                                             reviewer, comments, bound
+                                             render/script revision/version,
+                                             timestamps)
+alembic/versions/0010_video_approvals.py
+app/api/v1/routes/video.py                 /api/v1/video/renders/{id}/approval
+                                             endpoints (create, get, decide,
+                                             resubmit) and
+                                             /api/v1/video/approvals
+                                             (dashboard listing, filters)
+apps/web/app/ai/approval/page.tsx          Approval Centre UI: dashboard,
+                                             per-asset approval cards with QA
+                                             report, decide/resubmit actions,
+                                             decision history
+apps/web/lib/api.ts                        Approval types (ApprovalItem,
+                                           ApprovalDecision)
+```
+
+The approval state machine is database-backed with atomic transitions:
+pending -> approved | rejected | changes_requested. A new render or script
+content change invalidates prior pending approvals for the same script.
+Approval is blocked when QA status is FAIL; WARNING is allowed with explicit
+review. All transitions enforce workspace ownership.
+
 Every Content Studio LLM call executes via `AgentRun` + `llm_service.generate()` so budget
 gates, daily free-tier limits, free-only fallback chains, and `provider_usage` records apply uniformly.
 

@@ -5,10 +5,13 @@ from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from app.ai.video import service as video_service
+from app.ai.video import approval_service as approval_service
 from app.ai.video.schemas import CreateRenderRequest
 from app.auth.dependencies import get_current_user
 from app.database import get_db
 from app.errors import ConflictError, NotFoundError
+from app.models.user import Workspace
+from app.models.video import VideoApproval
 from app.security.rate_limit import enforce_rate_limit
 from app.workers.dispatcher import dispatch_video_render
 
@@ -204,3 +207,137 @@ def recheck_render_qa(
 ) -> dict:
     """Re-run QA checks on a rendered video (store a fresh report)."""
     return video_service.recheck_render_qa(db, render_id, str(user.id))
+
+
+# --- Approval Centre ---
+
+
+@router.post(
+    "/renders/{render_id}/approval",
+    response_model=dict,
+    dependencies=[Depends(enforce_rate_limit)],
+)
+def create_approval(
+    render_id: str,
+    user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Create a pending approval for a render (submits to human review)."""
+    return approval_service.create_approval(db, render_id, str(user.id))
+
+
+@router.get(
+    "/renders/{render_id}/approval",
+    response_model=dict,
+    dependencies=[Depends(enforce_rate_limit)],
+)
+def get_render_approval(
+    render_id: str,
+    user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Get the latest approval for a render."""
+    row = (
+        db.query(VideoApproval)
+        .filter(VideoApproval.render_id == render_id)
+        .order_by(VideoApproval.created_at.desc())
+        .first()
+    )
+    if row is None:
+        raise NotFoundError(
+            "APPROVAL_NOT_FOUND", "No approval exists for this render yet"
+        )
+    # Ownership check via render.
+    approval_service._owned_render(db, render_id, str(user.id))
+    return {
+        "id": str(row.id),
+        "workspace_id": str(row.workspace_id),
+        "render_id": str(row.render_id),
+        "script_id": str(row.script_id),
+        "decision": row.decision,
+        "reviewer_id": str(row.reviewer_id) if row.reviewer_id else None,
+        "reviewer_name": row.reviewer_name,
+        "comments": row.comments,
+        "decision_at": row.decision_at.isoformat() if row.decision_at else None,
+        "bound_render_id": str(row.bound_render_id),
+        "bound_script_revision": row.bound_script_revision,
+        "bound_script_version": row.bound_script_version,
+        "created_at": row.created_at.isoformat() if row.created_at else None,
+        "updated_at": row.updated_at.isoformat() if row.updated_at else None,
+    }
+
+
+@router.get(
+    "/approvals",
+    response_model=list[dict],
+    dependencies=[Depends(enforce_rate_limit)],
+)
+def list_approvals(
+    decision: str | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[dict]:
+    """List approvals for the current user's workspaces (dashboard)."""
+    owned_ids = [
+        str(w.id)
+        for w in db.query(Workspace).filter(Workspace.owner_id == user.id).all()
+    ]
+    rows: list[dict] = []
+    for wid in owned_ids:
+        rows.extend(
+            approval_service.list_approvals(db, wid, decision=decision, limit=limit, offset=offset)
+        )
+    # Sort by created_at desc across workspaces.
+    rows.sort(key=lambda r: r["created_at"] or "", reverse=True)
+    return rows[:limit]
+
+
+@router.get(
+    "/approvals/{approval_id}",
+    response_model=dict,
+    dependencies=[Depends(enforce_rate_limit)],
+)
+def get_approval(
+    approval_id: str,
+    user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Get approval detail with ownership check."""
+    return approval_service.get_approval(db, approval_id, str(user.id))
+
+
+@router.post(
+    "/approvals/{approval_id}/decide",
+    response_model=dict,
+    dependencies=[Depends(enforce_rate_limit)],
+)
+def decide_approval(
+    approval_id: str,
+    decision: str = Query(..., description="approved | rejected | changes_requested"),
+    comments: str | None = Query(default=None),
+    user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Decide on a pending approval: approve, reject, or request changes."""
+    return approval_service.decide_approval(
+        db, approval_id, str(user.id), decision, comments
+    )
+
+
+@router.post(
+    "/approvals/{approval_id}/resubmit",
+    response_model=dict,
+    dependencies=[Depends(enforce_rate_limit)],
+)
+def resubmit_approval(
+    approval_id: str,
+    new_render_id: str | None = Query(default=None),
+    user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Resubmit a rejected/changes_requested approval for a new render."""
+    return approval_service.resubmit_approval(
+        db, approval_id, str(user.id), new_render_id
+    )

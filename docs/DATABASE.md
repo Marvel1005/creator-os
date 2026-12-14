@@ -53,6 +53,14 @@ Phase 4 tables (migration `0006`):
 
 - `video_qa_reports`: workspace/render/script FKs (cascade delete), `overall_status` (pass|warning|fail), `checks` JSON (per-check results), `report` JSON (full aggregated report), `checked_by`, created_at timestamps.
 
+## Phase 8 tables (migration `0010`):
+
+- `video_approvals`: workspace/render/script FKs (cascade delete), `decision`
+  (pending|approved|rejected|changes_requested), `reviewer_id`/`reviewer_name`,
+  `comments`, `decision_at`, `bound_render_id`, `bound_script_revision`,
+  `bound_script_version` (to invalidate on new render/content change),
+  created_at/updated_at timestamps.
+
 ## Conventions
 
 - UUID primary keys.

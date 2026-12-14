@@ -619,3 +619,22 @@ export type QAReport = {
   generated_at: string | null;
   created_at: string | null;
 };
+
+export type ApprovalItem = {
+  id: string;
+  workspace_id: string;
+  render_id: string;
+  script_id: string;
+  decision: "pending" | "approved" | "rejected" | "changes_requested";
+  reviewer_id: string | null;
+  reviewer_name: string | null;
+  comments: string | null;
+  decision_at: string | null;
+  bound_render_id: string;
+  bound_script_revision: number | null;
+  bound_script_version: number | null;
+  created_at: string | null;
+  updated_at: string | null;
+};
+
+export type ApprovalDecision = "approved" | "rejected" | "changes_requested";

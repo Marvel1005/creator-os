@@ -34,8 +34,15 @@
 - QA reports: PASS/WARNING/FAIL with severity, evidence and suggested fixes; rechecking after corrections supported; failed videos never silently approved.
 - QA integrated into video production workflow and exposed in the Video Studio UI.
 
-## Phase 8 — Approval centre
-- Version-specific approvals, rejection workflows.
+## Phase 8 — Approval centre ✅
+- Human-in-the-loop approval workflow: approve, reject, or request changes with reviewer comments.
+- Approval dashboard listing videos awaiting review, with filters by decision.
+- Video preview with script, storyboard, assets, and QA report (PASS/WARNING/FAIL).
+- Approvals bound to exact script version, render, and workspace; new renders or content changes invalidate prior approvals.
+- QA gate: blocks approval when QA has FAIL status; allows warnings with explicit review.
+- Resubmission after revisions; database-backed audit history with reviewer, timestamp, and decision.
+- Approval Centre UI (`/ai/approval`) integrated with Video Studio.
+- Workspace ownership enforcement; no auto-approval or publishing.
 
 ## Phase 9 — Social publishing
 - YouTube/Instagram OAuth + upload/schedule.

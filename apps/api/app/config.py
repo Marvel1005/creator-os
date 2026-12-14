@@ -122,6 +122,10 @@ class Settings(BaseSettings):
     qa_enable_claim_verification: bool = True
     qa_enable_technical_checks: bool = True
 
+    # Phase 8 — Human Approval Centre
+    approval_require_qa_pass: bool = True  # Block approval when QA has FAIL status
+    approval_allow_warnings: bool = True   # Allow approval when QA has WARNING status
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

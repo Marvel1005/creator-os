@@ -59,4 +59,5 @@ use the bundled `fonts-dejavu-core` font set.
 | AI image | Pollinations (flux) | Live-tested | Real JPEG, 512x512, $0; free-tier rate-limited |
 | Stock | Pexels | Blocked | `PEXELS_API_KEY` not configured |
 | QA / Copyright | Local (ffprobe + heuristics) | Live-tested | Provenance, claim verification, age-appropriateness, technical QA, $0 |
+| Approval Centre | Local (database state machine) | Live-tested | pending|approved|rejected|changes_requested, QA gate, resubmission, invalidation, $0 |
 

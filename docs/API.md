@@ -129,6 +129,15 @@ AI errors use the same envelope with codes such as `PROVIDER_UNAVAILABLE`,
 - `POST /api/v1/video/renders/{render_id}/qa` → run QA checks and persist report
 - `POST /api/v1/video/renders/{render_id}/qa/recheck` → re-run QA checks (fresh report)
 
+### Video Approval Centre (Bearer required)
+
+- `POST /api/v1/video/renders/{render_id}/approval` → create a pending approval for a render (submits to human review)
+- `GET /api/v1/video/renders/{render_id}/approval` → latest approval for a render
+- `GET /api/v1/video/approvals` → dashboard listing of approvals across owned workspaces (filter by `decision`)
+- `GET /api/v1/video/approvals/{approval_id}` → approval detail with ownership check
+- `POST /api/v1/video/approvals/{approval_id}/decide?decision=approved|rejected|changes_requested&comments=...` → decide on a pending approval (approve/reject/request changes); blocked when QA is FAIL
+- `POST /api/v1/video/approvals/{approval_id}/resubmit?new_render_id=...` → resubmit a rejected/changes_requested approval for a new render
+
 ## Error format
 
 All errors return:

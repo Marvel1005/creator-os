@@ -108,6 +108,62 @@ class VideoQAReport(Base):
     )
 
 
+class VideoApproval(Base):
+    """A persisted human approval decision for a rendered video.
+
+    Tracks the approval state machine (pending -> approved|rejected|changes_requested),
+    reviewer, timestamp, comments, and the exact script/render version bound to the
+    decision so that any new render or content change invalidates prior approvals.
+    """
+
+    __tablename__ = "video_approvals"
+
+    id = Column(
+        "id", String(36), primary_key=True, nullable=False, default=_uuid_str
+    )
+    workspace_id = Column(
+        "workspace_id", String(36), ForeignKey("workspaces.id"), nullable=False, index=True
+    )
+    render_id = Column(
+        "render_id",
+        String(36),
+        ForeignKey("video_renders.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    script_id = Column(
+        "script_id",
+        String(36),
+        ForeignKey("scripts.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    decision = Column(
+        "decision", String(16), nullable=False, index=True
+    )  # pending | approved | rejected | changes_requested
+    reviewer_id = Column("reviewer_id", String(36), nullable=True, index=True)
+    reviewer_name = Column("reviewer_name", String(200), nullable=True)
+    comments = Column("comments", String(2000), nullable=True)
+    decision_at = Column("decision_at", DateTime(timezone=True), nullable=True)
+    bound_render_id = Column(
+        "bound_render_id", String(36), nullable=False
+    )  # render this approval is for
+    bound_script_revision = Column(
+        "bound_script_revision", Integer, nullable=True
+    )  # script revision at approval time
+    bound_script_version = Column(
+        "bound_script_version", Integer, nullable=True
+    )  # script version number at approval time
+    created_at = Column(
+        "created_at", DateTime(timezone=True), nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+    updated_at = Column(
+        "updated_at", DateTime(timezone=True), nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+
+
 def to_video_render_read(r: VideoRender) -> dict:
     return {
         "id": r.id,
