@@ -45,19 +45,23 @@ Phase 4 tables (migration `0006`):
 
 - `media_assets`: workspace/script FKs (cascade delete), optional `section_id`/`scene_id`, `asset_type` (tts|image|stock), provider/model, filesystem `storage_path`/`storage_url`, mime type, size/dimensions/duration, cost, `generation_settings`, status, error fields, source URL/creator/license/provenance, `idempotency_key`, `celery_task_id`, timestamps.
 
+## Phase 6 tables (migration `0008`):
+
+- `video_renders`: workspace/script FKs (cascade delete on script), `status` (queued|running|succeeded|failed|cancelled), `progress` (0–100), export `preset`/`width`/`height`/`fps`/`bitrate`, filesystem `output_path`/`output_url`, mime type, size/duration, `settings` JSON snapshot, error fields, `idempotency_key`, `celery_task_id`, `attempt`/`retry_of_id`/`lease_expires_at` for retry recovery, `render_duration_ms`, `agent_run_id`, started/completed/created/updated timestamps.
+
 ## Conventions
 
 - UUID primary keys.
 - UTC timestamps (timezone-aware).
 - Foreign keys + indexes on frequently queried fields.
 - JSONB for flexible metadata (JSONB on PostgreSQL, JSON on other dialects).
-- Alembic migrations in `apps/api/alembic/versions/` (`0001`–`0006`) remain the source of truth for PostgreSQL Full Mode.
+- Alembic migrations in `apps/api/alembic/versions/` (`0001`–`0008`) remain the source of truth for PostgreSQL Full Mode.
 
 ## Lite Mode (SQLite WAL) Upgrade Strategy
 
 - Lite Mode configures SQLite with `PRAGMA journal_mode=WAL`, `synchronous=NORMAL`, `busy_timeout=5000`, and `foreign_keys=ON`.
 - Existing migration `0001_initial.py` contains an un-batched `create_unique_constraint` that SQLite cannot execute directly (and applied migrations are never modified).
-- On startup, `init_sqlite_db()` calls `Base.metadata.create_all()` (creating any new tables) and then executes `run_sqlite_migrations()` (`apps/api/app/sqlite_migrations.py`), an idempotent, versioned migration runner backed by `lite_schema_migrations` and `PRAGMA user_version` (`1`–`4`) that safely adds missing columns and indexes to persistent older SQLite databases without data loss.
+- On startup, `init_sqlite_db()` calls `Base.metadata.create_all()` (creating any new tables) and then executes `run_sqlite_migrations()` (`apps/api/app/sqlite_migrations.py`), an idempotent, versioned migration runner backed by `lite_schema_migrations` and `PRAGMA user_version` (`1`–`5`) that safely adds missing columns and indexes to persistent older SQLite databases without data loss.
 - `alembic/env.py` also sets `render_as_batch=True` for SQLite dialects so future migrations (`0007+`) written with `batch_alter_table` can execute directly on SQLite.
 
 ## ER overview (Phase 1)

@@ -91,6 +91,24 @@ class Settings(BaseSettings):
     media_max_retries: int = 2
     allow_paid_media_providers: bool = False
 
+    # Phase 6 — Video Production Engine
+    video_storage_path: str = "./storage/video"
+    video_base_url: str = "/video"
+    ffmpeg_binary: str = "ffmpeg"
+    ffprobe_binary: str = "ffprobe"
+    video_render_timeout_seconds: int = 900
+    video_max_retries: int = 2
+    video_default_fps: int = 25
+    video_transition_duration_seconds: float = 1.0
+    # Export presets: name -> (width, height, fps, bitrate)
+    video_presets: str = (
+        "9:16:1080:1920:25:2500k,"
+        "16:9:1920:1080:25:4000k,"
+        "1:1:1080:1080:25:3000k"
+    )
+    video_crf: int = 23
+    video_encoder_preset: str = "fast"
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

@@ -109,6 +109,20 @@ AI errors use the same envelope with codes such as `PROVIDER_UNAVAILABLE`,
 - `DELETE /api/v1/media/assets/{asset_id}` → delete asset file + row
 - `POST /api/v1/media/scripts/{script_id}/generate` → background: generate all missing media
 
+## Phase 6 implemented endpoints
+
+### Video Production (Bearer required)
+
+- `GET /api/v1/video/presets` → export presets (9:16, 16:9, 1:1) with resolution/FPS/bitrate
+- `GET /api/v1/video/scripts/{script_id}/timeline` → timeline preview with asset readiness & missing-asset warnings
+- `POST /api/v1/video/scripts/{script_id}/render` → create (idempotent) or run a video render job (`background` query)
+- `GET /api/v1/video/scripts/{script_id}/renders` → list render jobs for a script
+- `GET /api/v1/video/renders/{render_id}` → render job detail & progress
+- `GET /api/v1/video/renders/{render_id}/file` → stream/download the rendered MP4
+- `POST /api/v1/video/renders/{render_id}/cancel` → cancel a queued/running render
+- `POST /api/v1/video/renders/{render_id}/retry` → retry a failed/cancelled render (bounded attempts)
+- `DELETE /api/v1/video/renders/{render_id}` → delete render job + MP4 file
+
 ## Error format
 
 All errors return:

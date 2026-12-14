@@ -51,7 +51,9 @@ services:
       ALLOW_PAID_PROVIDERS: "false"
       MONTHLY_BUDGET: "0"
       DEFAULT_TIMEZONE: Asia/Kolkata
-    mem_limit: 512m
+      MEDIA_STORAGE_PATH: /app/storage/media
+      VIDEO_STORAGE_PATH: /app/storage/video
+    mem_limit: 768m
     ports:
       - "127.0.0.1:8000:8000"
     extra_hosts:
@@ -76,7 +78,7 @@ services:
     restart: unless-stopped
     command: >-
       celery -A app.workers.celery_app:celery_app worker
-      --loglevel=info --queues=ai,celery --concurrency=1 --max-tasks-per-child=50
+      --loglevel=info --queues=ai,celery,media,video --concurrency=1 --max-tasks-per-child=50
     environment:
       APP_ENV: development
       SECRET_KEY: dev-secret-change-me
@@ -92,7 +94,9 @@ services:
       OLLAMA_TIMEOUT_SECONDS: "180"
       LLM_MAX_CORRECTION_ATTEMPTS: "2"
       ALLOW_PAID_PROVIDERS: "false"
-    mem_limit: 512m
+      MEDIA_STORAGE_PATH: /app/storage/media
+      VIDEO_STORAGE_PATH: /app/storage/video
+    mem_limit: 1024m
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:

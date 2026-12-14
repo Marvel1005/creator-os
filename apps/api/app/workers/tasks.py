@@ -2,6 +2,7 @@
 
 from celery.utils.log import get_task_logger
 
+from app.config import settings
 from app.workers.celery_app import celery_app
 
 logger = get_task_logger(__name__)
@@ -136,6 +137,46 @@ def media_generation_task(self, script_id: str, user_id: str) -> dict:
         }
     except Exception as exc:
         logger.warning("media generation %s failed: %s", script_id, exc.__class__.__name__)
+        if self.request.retries < self.max_retries:
+            raise self.retry(exc=exc, countdown=2 ** (self.request.retries + 1))
+        raise
+    finally:
+        db.close()
+
+
+@celery_app.task(
+    bind=True,
+    name="creatoros.video_render",
+    max_retries=2,
+    default_retry_delay=2,
+    soft_time_limit=settings.video_render_timeout_seconds,
+    time_limit=settings.video_render_timeout_seconds + 60,
+)
+def video_render_task(
+    self, render_id: str, script_id: str, user_id: str, preset_name: str
+) -> dict:
+    """Execute one persisted video render job."""
+    from app.ai.video import video_service
+    from app.ai.video.renderer import FFmpegNotFoundError, RenderCancelledError
+    from app.database import SessionLocal
+
+    db = SessionLocal()
+    try:
+        result = video_service.execute_render(db, render_id, user_id, preset_name=preset_name)
+        logger.info(
+            "video render %s finished with status %s", render_id, result["status"]
+        )
+        return {
+            "render_id": render_id,
+            "script_id": script_id,
+            "status": result["status"],
+            "error_code": result.get("error_code"),
+        }
+    except (FFmpegNotFoundError, RenderCancelledError) as exc:
+        logger.warning("video render %s stopped (%s)", render_id, exc.code)
+        raise
+    except Exception as exc:
+        logger.warning("video render %s failed: %s", render_id, exc.__class__.__name__)
         if self.request.retries < self.max_retries:
             raise self.retry(exc=exc, countdown=2 ** (self.request.retries + 1))
         raise

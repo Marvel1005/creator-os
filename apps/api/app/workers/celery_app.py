@@ -38,5 +38,6 @@ celery_app.conf.update(
         "creatoros.research_topic": {"queue": "ai"},
         "creatoros.studio_script": {"queue": "ai"},
         "creatoros.media_generation": {"queue": "media"},
+        "creatoros.video_render": {"queue": "video"},
     },
 )

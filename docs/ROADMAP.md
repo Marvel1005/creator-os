@@ -19,8 +19,13 @@
 - Per-asset regeneration, deletion, idempotency, usage/cost accounting, Lite + Celery.
 - Media Studio UI (`/ai/media`). Real adapters live-tested: Edge-TTS (voice) and Pollinations (images) both produce real usable assets at $0 cost; Pexels stock is implemented but not live-tested (no `PEXELS_API_KEY` configured). Never silently fall back to paid.
 
-## Phase 6 — Video production
-- FFmpeg rendering, subtitles, overlays, presets.
+## Phase 6 — Video Production Engine ✅
+- FFmpeg CLI rendering pipeline (no MoviePy): script/storyboard → timeline, scene sequencing & duration, voiceover sync, image/downloaded-video integration, crossfade/fade/cut transitions, zoom/pan motion effects, SRT + ASS subtitles (configurable font/position/color), intro/outro cards, text overlays, background music mixing, volume controls.
+- Export presets: 9:16 (Reels/Shorts/TikTok), 16:9 (YouTube), 1:1 (square); configurable resolution/FPS/bitrate/quality (draft/balanced/high).
+- Persistent render jobs: status/progress, idempotency, ownership, safe temp files + cleanup, bounded retries/timeouts, cancellation, restart recovery, file storage on filesystem (not DB BLOBs).
+- Video Studio UI (`/ai/video`): timeline/asset readiness preview, export config, start/monitor/cancel/retry/delete renders, inline preview + MP4 download.
+- Lite Mode (SQLite + local worker) and Celery (media/video queues) support. `ffmpeg` detected explicitly; never auto-downloaded. Dockerfile installs ffmpeg + fonts-dejavu-core.
+- Real renders verified: all 3 presets produce valid MP4 (h264 + AAC) using Edge-TTS audio + Pollinations images at $0 cost.
 
 ## Phase 7 — Copyright and quality
 - Asset registry, rights checks, quality reports.

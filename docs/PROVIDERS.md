@@ -42,10 +42,19 @@ Provider interfaces are designed so a provider being unavailable never silently 
 
 Mock providers generate real files but deterministic content. Real adapters are opt-in and never silently substituted. Unknown licence is never treated as permission (see COPYRIGHT_POLICY).
 
-## Live-test summary (Phase 5.1)
+## Rendering (Phase 6) — not a provider
+
+Video rendering uses the local `ffmpeg`/`ffprobe` CLI binaries (system dependency,
+installed via the API Dockerfile — never auto-downloaded at runtime). It is not a
+network provider: no API keys, no paid tier, no silent fallback. `ffmpeg` presence is
+checked explicitly at render time and a clear error is raised when missing. Subtitles
+use the bundled `fonts-dejavu-core` font set.
+
+## Live-test summary (Phase 6)
 
 | Category | Provider | Status | Notes |
 |---|---|---|---|
+| Render | ffmpeg (local CLI) | Live-tested | h264+AAC MP4, 9:16/16:9/1:1, subtitles+audio sync, $0 |
 | Voice | Edge-TTS | Live-tested | Playable MP3, all content styles, $0 |
 | AI image | Pollinations (flux) | Live-tested | Real JPEG, 512x512, $0; free-tier rate-limited |
 | Stock | Pexels | Blocked | `PEXELS_API_KEY` not configured |

@@ -138,3 +138,38 @@ def dispatch_media_generation(script_id: str, user_id: str, cfg=settings) -> str
         _run_local_media_generation, script_id, user_id
     )
     return task_id
+
+
+def _run_local_video_render(render_id: str, script_id: str, user_id: str, preset_name: str) -> None:
+    from app.ai.video import video_service
+    from app.database import SessionLocal
+
+    db = SessionLocal()
+    try:
+        video_service.execute_render(db, render_id, user_id, preset_name=preset_name)
+    except Exception:
+        # Worker boundary: failures are recorded inside execute_render.
+        raise
+    finally:
+        db.close()
+
+
+def dispatch_video_render(
+    render_id: str, script_id: str, user_id: str, preset_name: str, cfg=settings
+) -> str:
+    """Dispatch background video rendering via local thread pool or Celery."""
+    backend = (cfg.task_backend or "local").lower()
+    if backend == "celery":
+        from app.workers.tasks import video_render_task
+
+        task_id = str(uuid.uuid4())
+        video_render_task.apply_async(
+            args=[render_id, script_id, user_id, preset_name], task_id=task_id
+        )
+        return task_id
+
+    task_id = str(uuid.uuid4())
+    _get_local_executor(cfg.local_worker_threads).submit(
+        _run_local_video_render, render_id, script_id, user_id, preset_name
+    )
+    return task_id

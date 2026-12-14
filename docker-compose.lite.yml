@@ -11,6 +11,8 @@ services:
       DEBUG: "true"
       SECRET_KEY: dev-secret-change-me
       DATABASE_URL: sqlite:////app/storage/creatoros.db
+      MEDIA_STORAGE_PATH: /app/storage/media
+      VIDEO_STORAGE_PATH: /app/storage/video
       TASK_BACKEND: local
       LOCAL_WORKER_THREADS: "2"
       RATE_LIMIT_FAIL_OPEN: "true"

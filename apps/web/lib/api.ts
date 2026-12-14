@@ -314,6 +314,15 @@ export type ContentMetadataItem = {
   edit_source: string;
 };
 
+export type ScriptSummary = {
+  id: string;
+  workspace_id: string;
+  title: string;
+  platform: "youtube_long" | "youtube_shorts" | "instagram_reels";
+  content_format: string;
+  status: "draft" | "queued" | "running" | "ready" | "failed";
+};
+
 export type ScriptDetail = {
   id: string;
   workspace_id: string;
@@ -475,4 +484,113 @@ export type StockSearchResult = {
   query: string;
   total: number;
   assets: StockAssetItem[];
+};
+
+export type VideoRenderPreset = {
+  name: "9:16" | "16:9" | "1:1" | string;
+  width: number;
+  height: number;
+  fps: number;
+  bitrate: string;
+};
+
+export type CreateVideoRenderRequest = {
+  preset?: "9:16" | "16:9" | "1:1";
+  quality?: "draft" | "balanced" | "high";
+  fps?: number;
+  width?: number;
+  height?: number;
+  bitrate?: string;
+  transition?: "fade" | "crossfade" | "cut";
+  transition_duration?: number;
+  motion_effect?: "zoom_in" | "zoom_out" | "pan" | "static";
+  subtitles_enabled?: boolean;
+  subtitle_format?: "ass" | "srt";
+  subtitle_font?: string;
+  subtitle_font_size?: number;
+  subtitle_color?: string;
+  subtitle_position?: "bottom" | "center" | "top";
+  show_overlays?: boolean;
+  sync_to_audio?: boolean;
+  voice_volume?: number;
+  music_volume?: number;
+  background_music_asset_id?: string | null;
+  intro_text?: string | null;
+  outro_text?: string | null;
+  intro_duration_seconds?: number;
+  outro_duration_seconds?: number;
+  force_regenerate?: boolean;
+};
+
+export type VideoRenderItem = {
+  id: string;
+  workspace_id: string;
+  script_id: string;
+  status: "queued" | "running" | "succeeded" | "failed" | "cancelled";
+  progress: number;
+  preset: string;
+  width: number;
+  height: number;
+  fps: number;
+  bitrate: string;
+  output_path: string | null;
+  output_url: string | null;
+  mime_type: string | null;
+  file_size_bytes: number | null;
+  duration_seconds: number | null;
+  settings: Record<string, unknown>;
+  error_code: string | null;
+  error_message: string | null;
+  idempotency_key: string | null;
+  celery_task_id: string | null;
+  attempt: number;
+  retry_of_id: string | null;
+  render_duration_ms: number;
+  agent_run_id: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+};
+
+export type VideoTimelinePreview = {
+  script_id: string;
+  workspace_id: string;
+  title: string;
+  platform: string;
+  content_format: string;
+  tone: string;
+  sections_count: number;
+  scenes_count: number;
+  audio_ready_count: number;
+  visuals_ready_count: number;
+  missing_assets: string[];
+  sections: Array<{
+    section_id: string;
+    heading: string;
+    narration_text: string;
+    duration_seconds: number;
+    audio_path: string | null;
+  }>;
+  scenes: Array<{
+    scene_id: string;
+    scene_number: number;
+    section_id: string;
+    scene_purpose: string;
+    visual_concept: string;
+    shot_type: string;
+    duration_seconds: number;
+    narration_text: string;
+    overlay_text: string;
+    visual_path: string | null;
+    visual_mime: string | null;
+    visual_type: string | null;
+  }>;
+  audio_assets: Array<{
+    id: string;
+    asset_type: string;
+    mime_type: string | null;
+    duration_seconds: number | null;
+    file_size_bytes: number | null;
+  }>;
 };

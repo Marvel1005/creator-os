@@ -107,11 +107,24 @@ def _m4_content_studio_parity(conn) -> None:
     _ensure_index(conn, "ix_content_metadata_script_id", "content_metadata", ["script_id"])
 
 
+def _m5_media_and_video_parity(conn) -> None:
+    _ensure_column(conn, "media_assets", "source_provenance", "JSON")
+    _ensure_index(conn, "ix_media_assets_script_id", "media_assets", ["script_id"])
+    _ensure_column(conn, "video_renders", "attempt", "INTEGER NOT NULL DEFAULT 1")
+    _ensure_column(conn, "video_renders", "retry_of_id", "VARCHAR(36)")
+    _ensure_column(conn, "video_renders", "lease_expires_at", "DATETIME")
+    _ensure_column(conn, "video_renders", "render_duration_ms", "INTEGER NOT NULL DEFAULT 0")
+    _ensure_column(conn, "video_renders", "agent_run_id", "VARCHAR(36)")
+    _ensure_index(conn, "ix_video_renders_script_id", "video_renders", ["script_id"])
+    _ensure_index(conn, "ix_video_renders_lease_expires_at", "video_renders", ["lease_expires_at"])
+
+
 SQLITE_MIGRATIONS: tuple[SQLiteMigration, ...] = (
     SQLiteMigration(1, "0003_agent_runs_worker_tracking", _m1_agent_runs_worker_tracking),
     SQLiteMigration(2, "0004_agent_runs_lease_expires_at", _m2_agent_runs_lease_expires_at),
     SQLiteMigration(3, "0005_discovery_research_columns", _m3_discovery_research_columns),
     SQLiteMigration(4, "0006_content_studio_parity", _m4_content_studio_parity),
+    SQLiteMigration(5, "0007_0008_media_and_video_parity", _m5_media_and_video_parity),
 )
 
 LATEST_SQLITE_SCHEMA_VERSION = SQLITE_MIGRATIONS[-1].version

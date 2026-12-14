@@ -13,6 +13,7 @@ from app.api.v1.routes.agents import router as agents_router
 from app.api.v1.routes.discovery import router as discovery_router
 from app.api.v1.routes.media import router as media_router
 from app.api.v1.routes.studio import router as studio_router
+from app.api.v1.routes.video import router as video_router
 from app.api.v1.workspaces import router as workspaces_router
 from app.ai.exceptions import AIError
 from app.config import settings
@@ -25,6 +26,7 @@ async def lifespan(_app: FastAPI):
     try:
         from app.ai.services.agent_service import recover_stale_runs
         from app.ai.studio.studio_service import recover_stale_scripts
+        from app.ai.video.service import recover_stale_video_renders
         from app.database import SessionLocal, init_sqlite_db
 
         init_sqlite_db()
@@ -32,6 +34,7 @@ async def lifespan(_app: FastAPI):
         try:
             recover_stale_runs(db)
             recover_stale_scripts(db)
+            recover_stale_video_renders(db)
         finally:
             db.close()
     except Exception:
@@ -101,3 +104,4 @@ app.include_router(agents_router, prefix="/api/v1")
 app.include_router(discovery_router, prefix="/api/v1")
 app.include_router(studio_router, prefix="/api/v1")
 app.include_router(media_router, prefix="/api/v1")
+app.include_router(video_router, prefix="/api/v1")

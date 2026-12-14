@@ -123,13 +123,17 @@ def test_sqlite_upgrades_legacy_phase2_db_preserving_records(tmp_path):
     url = f"sqlite:///{db_file}"
     eng = _sqlite_engine_with_pragmas(url)
     applied_first = init_sqlite_db(eng)
-    assert applied_first == [1, 2, 3, 4]
+    assert applied_first == [1, 2, 3, 4, 5]
     applied_second = init_sqlite_db(eng)
     assert applied_second == []
 
     inspector = inspect(eng)
     agent_run_cols = {c["name"] for c in inspector.get_columns("agent_runs")}
     assert {"idempotency_key", "celery_task_id", "lease_expires_at"}.issubset(agent_run_cols)
+    video_cols = {c["name"] for c in inspector.get_columns("video_renders")}
+    assert {"attempt", "retry_of_id", "lease_expires_at", "render_duration_ms", "agent_run_id"}.issubset(
+        video_cols
+    )
     assert {
         "discovered_topics",
         "research_reports",
@@ -138,6 +142,8 @@ def test_sqlite_upgrades_legacy_phase2_db_preserving_records(tmp_path):
         "script_versions",
         "storyboard_scenes",
         "content_metadata",
+        "media_assets",
+        "video_renders",
         "lite_schema_migrations",
     }.issubset(set(inspector.get_table_names()))
 

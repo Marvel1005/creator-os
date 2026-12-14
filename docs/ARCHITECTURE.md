@@ -109,6 +109,35 @@ overwrites. Providers are never silently substituted; mock adapters are
 test-only and disabled in production.
 
 
+## Phase 6 additions
+
+```
+apps/api/app/ai/video/
+  renderer.py      FFmpeg CLI pipeline: timeline, xfade/cut transitions, motion
+                   effects (zoom/pan/static), SRT/ASS subtitles, audio mixing,
+                   background music, intro/outro cards, cancellable renders
+  service.py       render jobs, idempotency, ownership, progress, cancel/retry,
+                   delete, file storage, execute_render worker entrypoint
+  schemas.py       CreateRenderRequest, VideoRenderItem, presets
+app/models/video.py   VideoRender table (workspace/script ownership, output path,
+                      progress, preset, error fields)
+alembic/versions/0008_video_renders.py
+app/api/v1/routes/video.py   /api/v1/video/* routes (presets, render, timeline,
+                             renders list/get/cancel/retry/delete, file download)
+app/workers/dispatcher.py   dispatch_video_render (local + Celery)
+app/workers/tasks.py        video_render_task
+app/workers/celery_app.py   video queue route
+apps/web/app/ai/video/page.tsx Video Studio UI
+apps/web/lib/api.ts           video types
+apps/api/Dockerfile           installs ffmpeg + fonts-dejavu-core
+```
+
+Render jobs create a persisted `VideoRender` row; outputs are MP4 files on
+configurable filesystem storage (never DB BLOBs). Rendering never re-invokes media
+providers — it consumes existing local MediaAsset files. `ffmpeg`/`ffprobe` are
+detected explicitly and never auto-downloaded. Mock renderers are used in tests;
+real FFmpeg renders are verified against Edge-TTS audio + Pollinations images.
+
 Every Content Studio LLM call executes via `AgentRun` + `llm_service.generate()` so budget
 gates, daily free-tier limits, free-only fallback chains, and `provider_usage` records apply uniformly.
 
