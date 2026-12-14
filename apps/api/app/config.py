@@ -109,6 +109,19 @@ class Settings(BaseSettings):
     video_crf: int = 23
     video_encoder_preset: str = "fast"
 
+    # Phase 7 — Copyright and Quality Assurance
+    qa_default_threshold: float = 0.8
+    qa_black_frame_threshold: float = 0.98
+    qa_black_frame_min_duration: float = 0.5
+    qa_silence_threshold_db: float = -50.0
+    qa_silence_min_duration: float = 1.0
+    qa_duration_tolerance_seconds: float = 2.0
+    qa_max_clipping_percent: float = 1.0
+    qa_child_safe_keywords: str = "kid,children,kids,child,baby,toddler,nursery,rhyme,lullaby,cartoon"
+    qa_enable_copyright_checks: bool = True
+    qa_enable_claim_verification: bool = True
+    qa_enable_technical_checks: bool = True
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

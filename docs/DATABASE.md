@@ -49,6 +49,10 @@ Phase 4 tables (migration `0006`):
 
 - `video_renders`: workspace/script FKs (cascade delete on script), `status` (queued|running|succeeded|failed|cancelled), `progress` (0–100), export `preset`/`width`/`height`/`fps`/`bitrate`, filesystem `output_path`/`output_url`, mime type, size/duration, `settings` JSON snapshot, error fields, `idempotency_key`, `celery_task_id`, `attempt`/`retry_of_id`/`lease_expires_at` for retry recovery, `render_duration_ms`, `agent_run_id`, started/completed/created/updated timestamps.
 
+## Phase 7 tables (migration `0009`):
+
+- `video_qa_reports`: workspace/render/script FKs (cascade delete), `overall_status` (pass|warning|fail), `checks` JSON (per-check results), `report` JSON (full aggregated report), `checked_by`, created_at timestamps.
+
 ## Conventions
 
 - UUID primary keys.

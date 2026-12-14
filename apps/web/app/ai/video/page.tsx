@@ -7,6 +7,7 @@ import {
   apiFetch,
   CreateVideoRenderRequest,
   getToken,
+  QAReport,
   ScriptSummary,
   VideoRenderItem,
   VideoRenderPreset,
@@ -62,6 +63,9 @@ function VideoStudioContent() {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [loadingPreview, setLoadingPreview] = useState(false);
   const pollAttemptsRef = useRef(0);
+  const [qaReport, setQaReport] = useState<QAReport | null>(null);
+  const [loadingQa, setLoadingQa] = useState(false);
+  const [qaBusyRender, setQaBusyRender] = useState<string | null>(null);
 
   const revokePreview = useCallback(() => {
     setPreviewUrl((prev) => {
@@ -118,6 +122,13 @@ function VideoStudioContent() {
       ]);
       setTimeline(tl);
       setRenders(renderList);
+      // Fetch QA for the latest succeeded render, if any.
+      const latest = renderList.find((r) => r.status === "succeeded");
+      if (latest) {
+        await fetchQaReport(latest.id);
+      } else {
+        setQaReport(null);
+      }
     } catch (err) {
       if (!silent) setError((err as Error).message);
     } finally {
@@ -138,6 +149,11 @@ function VideoStudioContent() {
 
   const hasActiveRender = useMemo(
     () => renders.some((r) => r.status === "queued" || r.status === "running"),
+    [renders]
+  );
+
+  const latestSucceededRender = useMemo(
+    () => renders.find((r) => r.status === "succeeded"),
     [renders]
   );
 
@@ -301,6 +317,57 @@ function VideoStudioContent() {
       setError((err as Error).message);
     } finally {
       setActionBusyId(null);
+    }
+  }
+
+  // --- QA ---
+
+  async function fetchQaReport(renderId: string) {
+    setLoadingQa(true);
+    setError(null);
+    try {
+      const report = await apiFetch<QAReport>(
+        `/api/v1/video/renders/${renderId}/qa`
+      );
+      setQaReport(report);
+    } catch (err) {
+      setQaReport(null);
+    } finally {
+      setLoadingQa(false);
+    }
+  }
+
+  async function runQa(renderId: string) {
+    setQaBusyRender(renderId);
+    setError(null);
+    try {
+      const report = await apiFetch<QAReport>(
+        `/api/v1/video/renders/${renderId}/qa`,
+        { method: "POST" }
+      );
+      setQaReport(report);
+      setNotice("QA report generated.");
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setQaBusyRender(null);
+    }
+  }
+
+  async function recheckQa(renderId: string) {
+    setQaBusyRender(renderId);
+    setError(null);
+    try {
+      const report = await apiFetch<QAReport>(
+        `/api/v1/video/renders/${renderId}/qa/recheck`,
+        { method: "POST" }
+      );
+      setQaReport(report);
+      setNotice("QA report refreshed.");
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setQaBusyRender(null);
     }
   }
 
@@ -890,6 +957,107 @@ function VideoStudioContent() {
                 })}
               </div>
             )}
+
+            {/* QA Report */}
+            <div className="rounded-lg border border-zinc-800 bg-zinc-950 p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-semibold text-zinc-200">
+                  5. Quality & Rights Assurance
+                </h2>
+                {selectedScriptId && latestSucceededRender && (
+                  <button
+                    type="button"
+                    disabled={qaBusyRender === latestSucceededRender.id || loadingQa}
+                    onClick={() => runQa(latestSucceededRender.id)}
+                    className="text-xs text-sky-400 underline hover:text-sky-300 disabled:opacity-50"
+                  >
+                    {qaBusyRender === latestSucceededRender.id
+                      ? "Analyzing…"
+                      : loadingQa
+                      ? "Analyzing…"
+                      : "Run QA check"}
+                  </button>
+                )}
+              </div>
+              {!selectedScriptId || !latestSucceededRender ? (
+                <p className="text-xs text-zinc-400">
+                  Render a video first, then run a QA check to verify quality,
+                  rights and compliance before publishing.
+                </p>
+              ) : qaReport ? (
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`rounded px-2 py-0.5 font-medium capitalize text-xs ${
+                        qaReport.overall_status === "pass"
+                          ? "bg-emerald-950 text-emerald-300 border border-emerald-900"
+                          : qaReport.overall_status === "warning"
+                          ? "bg-amber-950 text-amber-300 border border-amber-900"
+                          : "bg-red-950 text-red-300 border border-red-900"
+                      }`}
+                    >
+                      Overall: {qaReport.overall_status}
+                    </span>
+                    <span className="text-xs text-zinc-500">
+                      {qaReport.pass_count} passed · {qaReport.warning_count} warnings · {qaReport.fail_count} failed
+                    </span>
+                    {qaReport.approved ? (
+                      <span className="text-xs text-emerald-400">
+                        ✅ Approved for publishing
+                      </span>
+                    ) : (
+                      <span className="text-xs text-red-400">
+                        ❌ Not approved — resolve failures first
+                      </span>
+                    )}
+                  </div>
+                  {qaReport.checks.map((c) => (
+                    <div
+                      key={c.check_id}
+                      className={`rounded border p-2.5 text-xs ${
+                        c.status === "fail"
+                          ? "border-red-900/60 bg-red-950/20"
+                          : c.status === "warning"
+                          ? "border-amber-900/60 bg-amber-950/20"
+                          : "border-emerald-900/60 bg-emerald-950/20"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="font-medium text-zinc-200">
+                          {c.name}
+                        </span>
+                        <span
+                          className={`rounded px-1.5 py-0.5 text-[10px] ${
+                            c.status === "fail"
+                              ? "bg-red-900 text-red-300"
+                              : c.status === "warning"
+                              ? "bg-amber-900 text-amber-300"
+                              : "bg-emerald-900 text-emerald-300"
+                          }`}
+                        >
+                          {c.status}
+                        </span>
+                      </div>
+                      <div className="text-zinc-400 text-[11px] mt-0.5">
+                        {c.suggested_fix || "No action required."}
+                      </div>
+                    </div>
+                  ))}
+                  <button
+                    type="button"
+                    disabled={qaBusyRender === latestSucceededRender.id}
+                    onClick={() => recheckQa(latestSucceededRender.id)}
+                    className="text-xs text-sky-400 underline hover:text-sky-300 disabled:opacity-50"
+                  >
+                    Recheck after corrections
+                  </button>
+                </div>
+              ) : (
+                <p className="text-xs text-zinc-400">
+                  No QA report yet. Render a video and run a QA check.
+                </p>
+              )}
+            </div>
           </div>
         </section>
       </div>

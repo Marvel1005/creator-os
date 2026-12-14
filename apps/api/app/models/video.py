@@ -67,6 +67,47 @@ class VideoRender(Base):
     updated_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
 
 
+class VideoQAReport(Base):
+    """A persisted QA report for a rendered video.
+
+    Tracks overall PASS/WARNING/FAIL plus per-check evidence, severity, and
+    suggested fixes so a video is never silently approved when it fails QA.
+    """
+
+    __tablename__ = "video_qa_reports"
+
+    id = Column(
+        "id", String(36), primary_key=True, nullable=False, default=_uuid_str
+    )
+    workspace_id = Column(
+        "workspace_id", String(36), ForeignKey("workspaces.id"), nullable=False, index=True
+    )
+    render_id = Column(
+        "render_id",
+        String(36),
+        ForeignKey("video_renders.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    script_id = Column(
+        "script_id",
+        String(36),
+        ForeignKey("scripts.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    overall_status = Column(
+        "overall_status", String(16), nullable=False, index=True
+    )  # pass | warning | fail
+    checks = Column(_JSON_COL, nullable=False)   # list of per-check result dicts
+    report = Column(_JSON_COL, nullable=False)   # full aggregated report dict
+    checked_by = Column("checked_by", String(36), nullable=True)
+    created_at = Column(
+        "created_at", DateTime(timezone=True), nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+
+
 def to_video_render_read(r: VideoRender) -> dict:
     return {
         "id": r.id,

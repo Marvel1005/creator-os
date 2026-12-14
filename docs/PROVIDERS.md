@@ -50,7 +50,7 @@ network provider: no API keys, no paid tier, no silent fallback. `ffmpeg` presen
 checked explicitly at render time and a clear error is raised when missing. Subtitles
 use the bundled `fonts-dejavu-core` font set.
 
-## Live-test summary (Phase 6)
+## Live-test summary (Phase 7)
 
 | Category | Provider | Status | Notes |
 |---|---|---|---|
@@ -58,4 +58,5 @@ use the bundled `fonts-dejavu-core` font set.
 | Voice | Edge-TTS | Live-tested | Playable MP3, all content styles, $0 |
 | AI image | Pollinations (flux) | Live-tested | Real JPEG, 512x512, $0; free-tier rate-limited |
 | Stock | Pexels | Blocked | `PEXELS_API_KEY` not configured |
+| QA / Copyright | Local (ffprobe + heuristics) | Live-tested | Provenance, claim verification, age-appropriateness, technical QA, $0 |
 

@@ -123,6 +123,12 @@ AI errors use the same envelope with codes such as `PROVIDER_UNAVAILABLE`,
 - `POST /api/v1/video/renders/{render_id}/retry` → retry a failed/cancelled render (bounded attempts)
 - `DELETE /api/v1/video/renders/{render_id}` → delete render job + MP4 file
 
+### Video QA (Bearer required)
+
+- `GET /api/v1/video/renders/{render_id}/qa` → latest QA report for a render
+- `POST /api/v1/video/renders/{render_id}/qa` → run QA checks and persist report
+- `POST /api/v1/video/renders/{render_id}/qa/recheck` → re-run QA checks (fresh report)
+
 ## Error format
 
 All errors return:

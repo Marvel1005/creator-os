@@ -594,3 +594,28 @@ export type VideoTimelinePreview = {
     file_size_bytes: number | null;
   }>;
 };
+
+export type QACheckResult = {
+  check_id: string;
+  name: string;
+  status: "pass" | "warning" | "fail";
+  severity: "info" | "low" | "medium" | "high" | "critical";
+  evidence: Record<string, unknown>;
+  suggested_fix: string | null;
+};
+
+export type QAReport = {
+  id: string | null;
+  render_id: string;
+  script_id: string;
+  overall_status: "pass" | "warning" | "fail";
+  max_severity: number;
+  check_count: number;
+  pass_count: number;
+  warning_count: number;
+  fail_count: number;
+  approved: boolean;
+  checks: QACheckResult[];
+  generated_at: string | null;
+  created_at: string | null;
+};

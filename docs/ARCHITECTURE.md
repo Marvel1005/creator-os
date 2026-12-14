@@ -138,6 +138,29 @@ providers — it consumes existing local MediaAsset files. `ffmpeg`/`ffprobe` ar
 detected explicitly and never auto-downloaded. Mock renderers are used in tests;
 real FFmpeg renders are verified against Edge-TTS audio + Pollinations images.
 
+
+## Phase 7 additions
+
+```
+apps/api/app/ai/video/qa.py      QA engine: copyright & provenance checks,
+                                  content verification (claims vs research),
+                                  age-appropriateness, video technical QA
+                                  (black frames, silence, clipping, resolution,
+                                  aspect ratio, corruption), report generation
+app/models/video.py              VideoQAReport table (per-render QA report,
+                                  overall status, checks JSON, evidence)
+alembic/versions/0009_video_qa_reports.py
+app/api/v1/routes/video.py       /api/v1/video/renders/{id}/qa endpoints
+                                  (get, run, recheck)
+apps/web/app/ai/video/page.tsx   QA report section in Video Studio UI
+apps/web/lib/api.ts               QA types (QACheckResult, QAReport)
+```
+
+QA runs automatically after every successful render and can be triggered on
+demand or rechecked after corrections. Reports use PASS/WARNING/FAIL with
+severity, evidence and suggested fixes. Unknown licences are never treated as
+permission. Failed videos are never silently approved.
+
 Every Content Studio LLM call executes via `AgentRun` + `llm_service.generate()` so budget
 gates, daily free-tier limits, free-only fallback chains, and `provider_usage` records apply uniformly.
 

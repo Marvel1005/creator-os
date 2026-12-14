@@ -27,8 +27,12 @@
 - Lite Mode (SQLite + local worker) and Celery (media/video queues) support. `ffmpeg` detected explicitly; never auto-downloaded. Dockerfile installs ffmpeg + fonts-dejavu-core.
 - Real renders verified: all 3 presets produce valid MP4 (h264 + AAC) using Edge-TTS audio + Pollinations images at $0 cost.
 
-## Phase 7 — Copyright and quality
-- Asset registry, rights checks, quality reports.
+## Phase 7 — Copyright and Quality Assurance ✅
+- Copyright & provenance tracking: asset source, creator, provider, license, attribution and usage restrictions; unknown/incompatible licensing flagged; provenance preserved through rendering.
+- Content verification: factual script claims verified against Phase 3 sources; unsupported/conflicting claims detected; fictional content checked for story continuity; age-appropriateness checks for children's content.
+- Video QA via ffprobe/ffmpeg: black frames, frozen frames, audio silence/clipping, duration/resolution/aspect-ratio, subtitle overflow, corrupted exports.
+- QA reports: PASS/WARNING/FAIL with severity, evidence and suggested fixes; rechecking after corrections supported; failed videos never silently approved.
+- QA integrated into video production workflow and exposed in the Video Studio UI.
 
 ## Phase 8 — Approval centre
 - Version-specific approvals, rejection workflows.

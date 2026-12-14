@@ -8,6 +8,7 @@ from app.ai.video import service as video_service
 from app.ai.video.schemas import CreateRenderRequest
 from app.auth.dependencies import get_current_user
 from app.database import get_db
+from app.errors import ConflictError, NotFoundError
 from app.security.rate_limit import enforce_rate_limit
 from app.workers.dispatcher import dispatch_video_render
 
@@ -153,3 +154,53 @@ def delete_render(
     db: Session = Depends(get_db),
 ) -> dict:
     return video_service.delete_render(db, render_id, str(user.id))
+
+
+# --- Quality Assurance ---
+
+
+@router.get(
+    "/renders/{render_id}/qa",
+    response_model=dict,
+    dependencies=[Depends(enforce_rate_limit)],
+)
+def get_render_qa(
+    render_id: str,
+    user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Get the latest QA report for a render."""
+    report = video_service.get_qa_report(db, render_id, str(user.id))
+    if report is None:
+        raise NotFoundError(
+            "QA_REPORT_NOT_FOUND", "No QA report exists for this render yet"
+        )
+    return report
+
+
+@router.post(
+    "/renders/{render_id}/qa",
+    response_model=dict,
+    dependencies=[Depends(enforce_rate_limit)],
+)
+def run_render_qa(
+    render_id: str,
+    user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Run QA checks on a rendered video and persist the report."""
+    return video_service.run_render_qa(db, render_id, str(user.id))
+
+
+@router.post(
+    "/renders/{render_id}/qa/recheck",
+    response_model=dict,
+    dependencies=[Depends(enforce_rate_limit)],
+)
+def recheck_render_qa(
+    render_id: str,
+    user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Re-run QA checks on a rendered video (store a fresh report)."""
+    return video_service.recheck_render_qa(db, render_id, str(user.id))

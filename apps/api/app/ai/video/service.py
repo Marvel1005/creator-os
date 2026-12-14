@@ -25,13 +25,14 @@ from app.ai.video.renderer import (
     parse_presets,
     render_video,
 )
+from app.ai.video.qa import run_video_qa
 from app.ai.video.schemas import CreateRenderRequest
 from app.config import settings
 from app.errors import ConflictError, NotFoundError
 from app.models.media import MediaAsset
 from app.models.studio import Script, StoryboardScene
 from app.models.user import Workspace
-from app.models.video import VideoRender
+from app.models.video import VideoQAReport, VideoRender
 from app.repositories import agent_run_repository as runs
 from app.repositories.agent_run_repository import _as_utc
 
@@ -523,6 +524,50 @@ def get_render_file_path(
     return path, (render.mime_type or "video/mp4"), filename
 
 
+def get_qa_report(
+    db: Session, render_id: str, user_id: str
+) -> dict[str, Any] | None:
+    """Return the latest QA report for a render, or None if none exists."""
+    render = _owned_render(db, render_id, user_id)
+    row = (
+        db.query(VideoQAReport)
+        .filter(VideoQAReport.render_id == render_id)
+        .order_by(VideoQAReport.created_at.desc())
+        .first()
+    )
+    if row is None:
+        return None
+    return {
+        "id": str(row.id),
+        "workspace_id": str(row.workspace_id),
+        "render_id": str(row.render_id),
+        "script_id": str(row.script_id),
+        "overall_status": row.overall_status,
+        "checks": row.checks or [],
+        "report": row.report or {},
+        "checked_by": str(row.checked_by) if row.checked_by else None,
+        "created_at": row.created_at.isoformat() if row.created_at else None,
+    }
+
+
+def run_render_qa(
+    db: Session, render_id: str, user_id: str
+) -> dict[str, Any]:
+    """Run QA on a render and persist the report."""
+    from app.ai.video.qa import run_video_qa
+
+    return run_video_qa(db, render_id, user_id, store=True)
+
+
+def recheck_render_qa(
+    db: Session, render_id: str, user_id: str
+) -> dict[str, Any]:
+    """Re-run QA on a render (store a fresh report)."""
+    from app.ai.video.qa import run_video_qa
+
+    return run_video_qa(db, render_id, user_id, store=True)
+
+
 def recover_stale_video_renders(db: Session, now: datetime | None = None) -> int:
     """Mark crashed renders whose execution lease expired as failed so they can be retried."""
     current = now or datetime.now(timezone.utc)
@@ -716,6 +761,15 @@ def execute_render(
         )
         db.commit()
         db.refresh(render)
+
+        # Auto-run QA after a successful render so a video is never silently
+        # approved when it fails QA. Best-effort: QA failure must not roll back
+        # a successful render.
+        try:
+            run_video_qa(db, str(render.id), str(user_id), store=True)
+        except Exception:
+            pass
+
         return to_read(render)
 
     except RenderCancelledError:

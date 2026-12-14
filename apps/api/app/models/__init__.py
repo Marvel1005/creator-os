@@ -16,7 +16,7 @@ from app.models.studio import (
     StoryboardScene,
 )
 from app.models.user import Niche, User, Workspace
-from app.models.video import VideoRender
+from app.models.video import VideoQAReport, VideoRender
 
 __all__ = [
     "Base",
@@ -36,4 +36,5 @@ __all__ = [
     "ContentMetadata",
     "MediaAsset",
     "VideoRender",
+    "VideoQAReport",
 ]
