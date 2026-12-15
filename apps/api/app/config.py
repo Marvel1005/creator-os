@@ -139,11 +139,17 @@ class Settings(BaseSettings):
     huggingface_base_url: str = "https://api-inference.huggingface.co"
     higgsfield_api_key: str = ""
     higgsfield_base_url: str = "https://api.higgsfield.ai"
+    krea_api_key: str = ""
+    krea_base_url: str = "https://api.krea.ai"
     video_timeout_seconds: int = 300
     video_max_retries: int = 2
     allow_paid_video_providers: bool = False
     max_video_cost_per_job: float = 0.0
     max_video_cost_per_day: float = 0.0
+    # Wan2.2 local inference (requires GPU with 24GB+ VRAM for TI2V-5B, 80GB+ for A14B)
+    wan22_local_model: str | None = None  # e.g. "Wan-AI/Wan2.2-TI2V-5B"
+    wan22_local_device: str = "cuda"
+    wan22_local_offload: bool = True
 
     model_config = SettingsConfigDict(
         env_file=".env",

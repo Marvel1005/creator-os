@@ -44,6 +44,7 @@ Provider interfaces are designed so a provider being unavailable never silently 
   - `mock`: deterministic, network-free, generates MP4 visuals; test-only, disabled in production.
   - `huggingface`: Hugging Face Inference API (`https://api-inference.huggingface.co`), credential-gated (`HUGGINGFACE_API_KEY`). Supports image-to-video (e.g. Wan-AI/Wan2.2-I2V-A14B) and text-to-video (e.g. Wan-AI/Wan2.2-TI2V-5B) models. Model provenance and rights depend on Hugging Face's terms and the specific model's license; recorded per-asset, never assumed.
   - `higgsfield`: Higgsfield REST API (`https://api.higgsfield.ai`), credential-gated (`HIGGSFIELD_API_KEY`). Supports text-to-video and image-to-video models (e.g. Seedance, Kling, Wan) via asynchronous job submission with polling. Pricing is per-second of output; never assume free access. Rights depend on the model's license and Higgsfield's terms; recorded per-asset, never assumed.
+  - `krea`: Krea.ai API (`https://api.krea.ai`), credential-gated (`KREA_API_KEY`). Supports text-to-video and image-to-video models (e.g. Seedance 2.5, Kling 3.0/4.0, Gemini Omni Flash, Wan 3.0, MiniMax H3 Max) via asynchronous job submission with polling. Pricing is per-second of output; never assume free access. Rights depend on the model's license and Krea's terms; recorded per-asset, never assumed.
 
 Mock providers generate real files but deterministic content. Real adapters are opt-in and never silently substituted. Unknown licence is never treated as permission (see COPYRIGHT_POLICY).
 
@@ -68,4 +69,5 @@ use the bundled `fonts-dejavu-core` font set.
 | Video Generation | Mock | Mock-tested | Deterministic MP4 placeholder; test-only, disabled in production. |
 | Video Generation | Hugging Face | Not live-tested | `HUGGINGFACE_API_KEY` not configured; Wan2.2 I2V/T2V supported. |
 | Video Generation | Higgsfield | Not live-tested | `HIGGSFIELD_API_KEY` not configured; Seedance/Kling/Wan supported; paid, requires budget approval. |
+| Video Generation | Krea.ai | Not live-tested | `KREA_API_KEY` not configured; Seedance/Kling/Gemini/Wan supported; paid, requires budget approval. |
 
