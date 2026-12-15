@@ -91,12 +91,32 @@ def _provider_for(provider_factory, media_type: str, provider_name: str | None, 
         "tts": cfg.tts_provider,
         "image": cfg.image_provider,
         "stock": cfg.stock_provider,
+        "video": cfg.video_provider,
     }[media_type]
     provider = provider_factory(media_type, name, cfg)
     # Override model when the caller explicitly requests one.
     if model_name:
         provider.model = model_name
     return provider
+
+
+def _latest_ready_asset(
+    db: Session, script_id: str, key: str, key_col: str, asset_type: str
+) -> MediaAsset | None:
+    """Find the latest ready media asset for a given key column and value."""
+    best = None
+    for a in (
+        db.query(MediaAsset)
+        .filter(MediaAsset.script_id == script_id, MediaAsset.asset_type == asset_type)
+        .all()
+    ):
+        if getattr(a, key_col) != key:
+            continue
+        if a.status == "ready" and a.storage_path and (
+            best is None or a.created_at > best.created_at
+        ):
+            best = a
+    return best
 
 
 # --- Requirements (read-only plan of what media a script still needs) ---
@@ -460,6 +480,151 @@ def generate_scene_image(
     return _media_asset_read(asset)
 
 
+# --- Scene video ---
+
+
+def generate_scene_video(
+    db: Session,
+    script_id: str,
+    scene_id: str,
+    user_id: str,
+    provider_factory,
+    cfg=settings,
+    provider: str | None = None,
+    model: str | None = None,
+    regenerate: bool = False,
+) -> dict:
+    script = _owned_script(db, script_id, user_id)
+    scene = (
+        db.query(StoryboardScene)
+        .filter(StoryboardScene.id == scene_id, StoryboardScene.script_id == script_id)
+        .first()
+    )
+    if scene is None:
+        raise NotFoundError("SCENE_NOT_FOUND", "Storyboard scene not found")
+
+    prompt = scene.image_prompt or f"Scene {scene.scene_number}: {scene.visual_concept}"
+    if not prompt:
+        raise InvalidInputError("Scene has no image prompt to visualize")
+
+    # Find the latest ready image asset for this scene to use as reference
+    visual_asset = _latest_ready_asset(db, script_id, str(scene.id), "scene_id", "image")
+
+    payload = {
+        "prompt": prompt,
+        "scene_id": scene_id,
+    }
+    key = _idempotency_key("media_video", payload | {"script_id": script_id}, user_id)
+    since = datetime.now(timezone.utc) - timedelta(seconds=cfg.idempotency_window_seconds)
+    if not regenerate:
+        existing = (
+            db.query(MediaAsset)
+            .filter(
+                MediaAsset.script_id == script_id,
+                MediaAsset.scene_id == scene_id,
+                MediaAsset.asset_type == "video",
+                MediaAsset.idempotency_key == key,
+                MediaAsset.created_at >= since,
+                MediaAsset.status == "ready",
+            )
+            .order_by(MediaAsset.created_at.desc())
+            .first()
+        )
+        if existing is not None:
+            return _media_asset_read(existing)
+
+    video_provider = _provider_for(provider_factory, "video", provider, model, cfg)
+    if not video_provider.capabilities.generates_video:
+        raise ProviderUnavailableError(f"Provider {video_provider.name} cannot generate video")
+
+    from app.ai.media.providers.video.base import VideoRequest
+
+    video_req = VideoRequest(
+        prompt=prompt,
+        image_path=visual_asset.storage_path if visual_asset else None,
+        width=None,
+        height=None,
+        duration_seconds=scene.estimated_duration_seconds or 5,
+        model=model,
+    )
+
+    run = runs.create_run(
+        db,
+        workspace_id=script.workspace_id,
+        niche_id=script.niche_id,
+        agent_name="media_video",
+        provider=video_provider.name,
+        model=video_provider.model,
+        input_payload=payload,
+        status="running",
+        idempotency_key=key,
+    )
+
+    try:
+        result = run_with_retry(
+            lambda: video_provider.generate_video(video_req),
+            attempts=max(1, int(cfg.media_max_retries) + 1),
+            retryable=_RETRYABLE,
+        )
+        usage = {
+            "input_tokens": None,
+            "output_tokens": None,
+            "total_tokens": None,
+            "estimated_cost": result.cost,
+            "actual_cost": result.cost,
+        }
+        runs.finish_success(
+            db, run,
+            output={"video_path": result.video_path, "mime_type": result.mime_type},
+            usage=usage,
+            duration_ms=getattr(result, "duration_ms", 0) or 0,
+        )
+    except Exception as exc:
+        runs.finish_failure(
+            db, run,
+            error_code=getattr(exc, "code", "PROVIDER_ERROR"),
+            error_message=sanitize_error(exc),
+        )
+        raise
+
+    import pathlib
+    src = pathlib.Path(result.video_path)
+    data = src.read_bytes()
+    stored_path, size = store_bytes(data, "video", result.mime_type)
+
+    asset = MediaAsset(
+        workspace_id=script.workspace_id,
+        script_id=script_id,
+        scene_id=scene_id,
+        asset_type="video",
+        provider=video_provider.name,
+        model=video_provider.model,
+        storage_path=str(stored_path),
+        storage_url=media_url_for(str(stored_path)),
+        mime_type=result.mime_type,
+        file_size_bytes=size,
+        width=result.width,
+        height=result.height,
+        duration_seconds=result.duration_seconds,
+        cost=int((result.cost or 0) * 100),
+        generation_settings={
+            "prompt": prompt,
+            "image_path": visual_asset.storage_path if visual_asset else None,
+            "width": result.width,
+            "height": result.height,
+            "duration_seconds": result.duration_seconds,
+            "provider": video_provider.name,
+            "model": video_provider.model,
+        },
+        status="ready",
+        idempotency_key=key,
+    )
+    db.add(asset)
+    db.commit()
+    db.refresh(asset)
+    return _media_asset_read(asset)
+
+
 # --- Stock media ---
 
 
@@ -710,6 +875,11 @@ def regenerate_media_asset(
         )
     if asset.asset_type == "image" and asset.scene_id:
         return generate_scene_image(
+            db, script.id, asset.scene_id, user_id, provider_factory, cfg,
+            provider=provider, model=model, regenerate=True,
+        )
+    if asset.asset_type == "video" and asset.scene_id:
+        return generate_scene_video(
             db, script.id, asset.scene_id, user_id, provider_factory, cfg,
             provider=provider, model=model, regenerate=True,
         )

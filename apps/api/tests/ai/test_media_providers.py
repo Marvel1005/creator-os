@@ -12,6 +12,8 @@ from app.ai.media.providers.stock.base import StockSearchRequest
 from app.ai.media.providers.stock.mock import MockStockProvider
 from app.ai.media.providers.tts.base import TTSRequest
 from app.ai.media.providers.tts.mock import MockTTSProvider
+from app.ai.media.providers.video.base import VideoRequest
+from app.ai.media.providers.video.mock import MockVideoProvider
 from app.config import settings
 
 
@@ -135,6 +137,69 @@ def test_mock_stock_download_requires_authorization():
 def test_pexels_unconfigured_without_key(monkeypatch):
     monkeypatch.setattr(settings, "pexels_api_key", "")
     provider = get_media_provider("stock", "pexels", settings)
+    assert provider.is_configured() is False
+    avail = provider.check_availability()
+    assert avail.status == "unconfigured"
+
+
+# --- Video ---
+
+
+def _video_provider(**kwargs):
+    return MockVideoProvider(cfg=settings, **kwargs)
+
+
+def _video_generate(provider, prompt="a scene"):
+    return provider.generate_video(VideoRequest(prompt=prompt))
+
+
+def test_mock_video_generates_valid_mp4():
+    provider = _video_provider(width=512, height=512, duration_seconds=5)
+    result = _video_generate(provider, "a sunset scene")
+    path = Path(result.video_path)
+    assert path.exists()
+    data = path.read_bytes()
+    assert data[4:8] == b"ftyp"  # valid MP4 signature
+    assert result.mime_type == "video/mp4"
+    assert result.file_size_bytes > 0
+    assert result.width == 512
+    assert result.height == 512
+    assert result.duration_seconds == 5
+    assert result.cost == 0.0
+    assert result.provider == "mock"
+
+
+def test_mock_video_fail_raises():
+    provider = _video_provider(fail=True)
+    with pytest.raises(ProviderError):
+        _video_generate(provider, "x")
+
+
+def test_mock_video_availability():
+    provider = _video_provider()
+    avail = provider.check_availability()
+    assert avail.configured is True
+    assert avail.connected is True
+    assert avail.status == "operational"
+
+
+# --- Hugging Face (credential-gated, never auto-selected) ---
+
+
+def test_huggingface_unconfigured_without_key(monkeypatch):
+    monkeypatch.setattr(settings, "huggingface_api_key", "")
+    provider = get_media_provider("video", "huggingface", settings)
+    assert provider.is_configured() is False
+    avail = provider.check_availability()
+    assert avail.status == "unconfigured"
+
+
+# --- Higgsfield (credential-gated, never auto-selected) ---
+
+
+def test_higgsfield_unconfigured_without_key(monkeypatch):
+    monkeypatch.setattr(settings, "higgsfield_api_key", "")
+    provider = get_media_provider("video", "higgsfield", settings)
     assert provider.is_configured() is False
     avail = provider.check_availability()
     assert avail.status == "unconfigured"

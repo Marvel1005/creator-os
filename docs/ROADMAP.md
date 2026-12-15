@@ -44,7 +44,27 @@
 - Approval Centre UI (`/ai/approval`) integrated with Video Studio.
 - Workspace ownership enforcement; no auto-approval or publishing.
 
-## Phase 9 — Social publishing
+## Phase 8 — Approval centre ✅
+- Human-in-the-loop approval workflow: approve, reject, or request changes with reviewer comments.
+- Approval dashboard listing videos awaiting review, with filters by decision.
+- Video preview with script, storyboard, assets, and QA report (PASS/WARNING/FAIL).
+- Approvals bound to exact script version, render, and workspace; new renders or content changes invalidate prior approvals.
+- QA gate: blocks approval when QA has FAIL status; allows warnings with explicit review.
+- Resubmission after revisions; database-backed audit history with reviewer, timestamp, and decision.
+- Approval Centre UI (`/ai/approval`) integrated with Video Studio.
+- Workspace ownership enforcement; no auto-approval or publishing.
+
+## Phase 9 — AI Video Generation Providers ✅
+- Video provider interfaces (TTS, images, stock, video) + deterministic mock adapters.
+- Video generation from text prompts and optional reference images (image-to-video).
+- Hugging Face Inference API adapter (`HUGGINGFACE_API_KEY`): Wan2.2 I2V/T2V models.
+- Higgsfield REST API adapter (`HIGGSFIELD_API_KEY`): Seedance/Kling/Wan models with async job polling.
+- Video assets persisted as MediaAsset records linked to storyboard scenes; feed directly into Phase 6 FFmpeg renderer.
+- Cost controls: `allow_paid_video_providers` flag, per-job and per-day budget limits; never silently spend credits.
+- Async generation with bounded retries and timeouts; cancellation supported.
+- Mock providers for deterministic testing; real adapters opt-in, never silently substituted.
+
+## Phase 10 — Social publishing
 - YouTube/Instagram OAuth + upload/schedule.
 
 ## Phase 10 — Engagement and analytics

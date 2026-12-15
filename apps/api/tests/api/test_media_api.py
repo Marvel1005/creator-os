@@ -100,7 +100,7 @@ def test_media_providers_endpoint(client, db):
     )
     assert resp.status_code == 200, resp.text
     types = {p["media_type"] for p in resp.json()}
-    assert {"tts", "image", "stock"} <= types
+    assert {"tts", "image", "stock", "video"} <= types
 
 
 def test_voiceover_api(client, db):
@@ -252,3 +252,28 @@ def test_asset_crud_api(client, db):
     assert del_resp.status_code == 200
     assert Path(orig_path).exists() is False  # file removed
     assert db.query(MediaAsset).filter(MediaAsset.id == asset_id).first() is None
+
+
+def test_scene_video_api(client, db):
+    token = _register(client, "vid-api@example.com")
+    ws = client.post(
+        "/api/v1/workspaces", json={"name": "VID WS"},
+        headers={"Authorization": f"Bearer {token}"},
+    ).json()
+    niche = client.post(
+        f"/api/v1/workspaces/{ws['id']}/niches", json={"name": "Niche"},
+        headers={"Authorization": f"Bearer {token}"},
+    ).json()
+    script_id, scene_id = _seed_script_and_scene(db, ws["id"], niche["id"])
+
+    resp = client.post(
+        f"/api/v1/media/scripts/{script_id}/scenes/{scene_id}/video",
+        json={"scene_id": scene_id, "prompt": "A friendly person introducing the topic"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["asset_type"] == "video"
+    assert body["status"] == "ready"
+    assert body["scene_id"] == scene_id
+    assert Path(body["storage_path"]).exists()

@@ -40,6 +40,11 @@ Provider interfaces are designed so a provider being unavailable never silently 
   - `mock`: deterministic search results; test-only, disabled in production.
   - `pexels`: Pexels API search; credential-gated (`PEXELS_API_KEY`), downloads require explicit authorization; downloads now store the asset bytes locally with license/creator provenance. **Not live-tested: no `PEXELS_API_KEY` is configured.** License/creator recorded as provenance, never assumed to be commercial-use.
 
+- **Video** (`VIDEO_PROVIDER`):
+  - `mock`: deterministic, network-free, generates MP4 visuals; test-only, disabled in production.
+  - `huggingface`: Hugging Face Inference API (`https://api-inference.huggingface.co`), credential-gated (`HUGGINGFACE_API_KEY`). Supports image-to-video (e.g. Wan-AI/Wan2.2-I2V-A14B) and text-to-video (e.g. Wan-AI/Wan2.2-TI2V-5B) models. Model provenance and rights depend on Hugging Face's terms and the specific model's license; recorded per-asset, never assumed.
+  - `higgsfield`: Higgsfield REST API (`https://api.higgsfield.ai`), credential-gated (`HIGGSFIELD_API_KEY`). Supports text-to-video and image-to-video models (e.g. Seedance, Kling, Wan) via asynchronous job submission with polling. Pricing is per-second of output; never assume free access. Rights depend on the model's license and Higgsfield's terms; recorded per-asset, never assumed.
+
 Mock providers generate real files but deterministic content. Real adapters are opt-in and never silently substituted. Unknown licence is never treated as permission (see COPYRIGHT_POLICY).
 
 ## Rendering (Phase 6) — not a provider
@@ -60,4 +65,7 @@ use the bundled `fonts-dejavu-core` font set.
 | Stock | Pexels | Blocked | `PEXELS_API_KEY` not configured |
 | QA / Copyright | Local (ffprobe + heuristics) | Live-tested | Provenance, claim verification, age-appropriateness, technical QA, $0 |
 | Approval Centre | Local (database state machine) | Live-tested | pending|approved|rejected|changes_requested, QA gate, resubmission, invalidation, $0 |
+| Video Generation | Mock | Mock-tested | Deterministic MP4 placeholder; test-only, disabled in production. |
+| Video Generation | Hugging Face | Not live-tested | `HUGGINGFACE_API_KEY` not configured; Wan2.2 I2V/T2V supported. |
+| Video Generation | Higgsfield | Not live-tested | `HIGGSFIELD_API_KEY` not configured; Seedance/Kling/Wan supported; paid, requires budget approval. |
 

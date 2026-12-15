@@ -17,6 +17,7 @@ class MediaProviderCapabilities:
     generates_audio: bool = False
     generates_images: bool = False
     searches_stock: bool = False
+    generates_video: bool = False
 
 
 @dataclass
@@ -45,6 +46,7 @@ class BaseMediaProvider(ABC):
             "generates_audio": self.capabilities.generates_audio,
             "generates_images": self.capabilities.generates_images,
             "searches_stock": self.capabilities.searches_stock,
+            "generates_video": self.capabilities.generates_video,
         }
 
     @abstractmethod

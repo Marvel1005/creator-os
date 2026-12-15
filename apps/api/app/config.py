@@ -132,6 +132,19 @@ class Settings(BaseSettings):
     approval_require_qa_pass: bool = True  # Block approval when QA has FAIL status
     approval_allow_warnings: bool = True   # Allow approval when QA has WARNING status
 
+    # Phase 9 — AI Video Generation Providers
+    video_provider: str = "mock"
+    video_model: str = "mock-video"
+    huggingface_api_key: str = ""
+    huggingface_base_url: str = "https://api-inference.huggingface.co"
+    higgsfield_api_key: str = ""
+    higgsfield_base_url: str = "https://api.higgsfield.ai"
+    video_timeout_seconds: int = 300
+    video_max_retries: int = 2
+    allow_paid_video_providers: bool = False
+    max_video_cost_per_job: float = 0.0
+    max_video_cost_per_day: float = 0.0
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

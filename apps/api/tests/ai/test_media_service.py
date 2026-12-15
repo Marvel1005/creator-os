@@ -10,6 +10,7 @@ from app.ai.media.media_service import (
     delete_media_asset,
     download_stock,
     generate_scene_image,
+    generate_scene_video,
     generate_voiceover,
     get_media_asset,
     list_media_assets,
@@ -21,6 +22,7 @@ from app.ai.media.providers.factory import get_media_provider_factory
 from app.ai.media.providers.images.mock import MockImageProvider
 from app.ai.media.providers.stock.mock import MockStockProvider
 from app.ai.media.providers.tts.mock import MockTTSProvider
+from app.ai.media.providers.video.mock import MockVideoProvider
 from app.ai.media.storage import storage_root
 from app.config import settings
 from app.models.agent_run import AgentRun
@@ -35,6 +37,7 @@ def _factory():
         ("tts", "mock"): MockTTSProvider(cfg=settings, duration_seconds=5),
         ("image", "mock"): MockImageProvider(cfg=settings, width=512, height=512),
         ("stock", "mock"): MockStockProvider(cfg=settings),
+        ("video", "mock"): MockVideoProvider(cfg=settings, width=512, height=512, duration_seconds=5),
     }
 
     def factory(media_type: str, name: str | None, cfg):
@@ -323,3 +326,64 @@ def test_voiceover_missing_section_raises(db):
 def scene_id_for(db, script_id):
     scene = db.query(StoryboardScene).filter(StoryboardScene.script_id == script_id).first()
     return scene.id
+
+
+# --- Video generation ---
+
+
+def test_generate_scene_video(db):
+    user_id, workspace_id = _seed_user_workspace(db)
+    script_id, _, _ = _seed_script(db, workspace_id, user_id)
+    factory = _factory()
+
+    scene_id = str(scene_id_for(db, script_id))
+    asset = generate_scene_video(
+        db, script_id, scene_id, user_id, factory, provider="mock", model="mock-video",
+    )
+    assert asset["asset_type"] == "video"
+    assert asset["scene_id"] == scene_id
+    assert asset["status"] == "ready"
+    assert asset["file_size_bytes"] > 0
+    assert asset["mime_type"] == "video/mp4"
+    assert Path(asset["storage_path"]).exists()
+
+
+def test_video_idempotency(db):
+    user_id, workspace_id = _seed_user_workspace(db)
+    script_id, _, _ = _seed_script(db, workspace_id, user_id)
+    factory = _factory()
+
+    scene_id = str(scene_id_for(db, script_id))
+    a1 = generate_scene_video(
+        db, script_id, scene_id, user_id, factory, provider="mock", model="mock-video",
+    )
+    a2 = generate_scene_video(
+        db, script_id, scene_id, user_id, factory, provider="mock", model="mock-video",
+    )
+    assert a1["id"] == a2["id"]
+    count = db.query(MediaAsset).filter(MediaAsset.script_id == script_id, MediaAsset.asset_type == "video").count()
+    assert count == 1
+
+
+def test_video_regenerate_creates_new_row(db):
+    user_id, workspace_id = _seed_user_workspace(db)
+    script_id, _, _ = _seed_script(db, workspace_id, user_id)
+    factory = _factory()
+
+    scene_id = str(scene_id_for(db, script_id))
+    a1 = generate_scene_video(
+        db, script_id, scene_id, user_id, factory, provider="mock", model="mock-video",
+    )
+    old_path = a1["storage_path"]
+    assert Path(old_path).exists()
+
+    a2 = regenerate_media_asset(db, a1["id"], user_id, factory)
+    assert a2["id"] != a1["id"]
+    assert a2["asset_type"] == "video"
+    assert a2["status"] == "ready"
+
+    # Old asset row still present (history preserved)
+    old_row = db.query(MediaAsset).filter(MediaAsset.id == a1["id"]).first()
+    assert old_row is not None
+    assert old_row.status == "ready"
+    assert Path(old_path).exists()

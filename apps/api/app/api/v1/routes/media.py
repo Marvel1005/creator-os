@@ -13,6 +13,7 @@ from app.ai.media.schemas import (
     StockDownloadRequest,
     StockSearchRequest,
     VoiceoverRequest,
+    VideoRequest,
 )
 from app.auth.dependencies import get_current_user
 from app.database import get_db
@@ -41,7 +42,7 @@ def list_media_providers(user=Depends(get_current_user)) -> list[dict]:
 
     out: list[dict] = []
     factory = get_media_provider_factory()
-    for media_type in ("tts", "image", "stock"):
+    for media_type in ("tts", "image", "stock", "video"):
         try:
             provider = factory(media_type, None)
         except Exception:
@@ -60,6 +61,7 @@ def list_media_providers(user=Depends(get_current_user)) -> list[dict]:
                         "generates_audio": provider.capabilities.generates_audio,
                         "generates_images": provider.capabilities.generates_images,
                         "searches_stock": provider.capabilities.searches_stock,
+                        "generates_video": provider.capabilities.generates_video,
                     },
                     "detail": avail.detail,
                 }
@@ -111,6 +113,30 @@ def create_scene_image(
     from app.ai.media.media_service import generate_scene_image
 
     return generate_scene_image(
+        db, script_id, scene_id, str(user.id), provider_factory,
+        provider=payload.provider, model=payload.model,
+    )
+
+
+# --- Scene video ---
+
+
+@router.post(
+    "/scripts/{script_id}/scenes/{scene_id}/video",
+    response_model=dict,
+    dependencies=[Depends(enforce_rate_limit)],
+)
+def create_scene_video(
+    script_id: str,
+    scene_id: str,
+    payload: VideoRequest,
+    user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+    provider_factory=Depends(get_media_provider_factory),
+) -> dict:
+    from app.ai.media.media_service import generate_scene_video
+
+    return generate_scene_video(
         db, script_id, scene_id, str(user.id), provider_factory,
         provider=payload.provider, model=payload.model,
     )

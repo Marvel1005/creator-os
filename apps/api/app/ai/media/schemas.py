@@ -4,7 +4,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-AssetType = Literal["tts", "image", "stock"]
+AssetType = Literal["tts", "image", "stock", "video"]
 
 
 class VoiceoverRequest(BaseModel):
@@ -59,3 +59,27 @@ class RegenerateRequest(BaseModel):
 class GenerateAllRequest(BaseModel):
     provider: str | None = Field(default=None, max_length=30)
     model: str | None = Field(default=None, max_length=120)
+
+
+class VideoRequest(BaseModel):
+    prompt: str = Field(min_length=1, max_length=4000)
+    image_path: str | None = Field(default=None, max_length=500)
+    aspect_ratio: str | None = Field(default=None, max_length=20)
+    width: int | None = Field(default=None, ge=64, le=2048)
+    height: int | None = Field(default=None, ge=64, le=2048)
+    duration_seconds: int | None = Field(default=None, ge=1, le=600)
+    model: str | None = Field(default=None, max_length=120)
+    provider: str | None = Field(default=None, max_length=30)
+
+
+class VideoResult(BaseModel):
+    provider: str
+    model: str
+    video_path: str
+    mime_type: str
+    file_size_bytes: int
+    width: int
+    height: int
+    duration_seconds: int
+    cost: float | None = None
+    request_id: str | None = None
