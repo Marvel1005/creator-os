@@ -1,15 +1,15 @@
 """Optional Agnes Video Generator provider.
 
-Uses the Agnes AI API (https://platform.agnes-ai.com). Selected only when
+Uses the Agnes AI API (https://apihub.agnes-ai.com/v1). Selected only when
 ``VIDEO_PROVIDER=agnes`` and ``AGNES_API_KEY`` is set. Supports text-to-video
 and image-to-video models (e.g. agnes-video-2.5-flash).
 
 Workflow per the official docs:
-1. POST ``https://platform.agnes-ai.com/api/v1/generate`` with JSON body and
-   ``Authorization: Bearer <api-key>`` → returns ``job_id``.
-2. Poll ``GET https://platform.agnes-ai.com/api/v1/jobs/<job_id>/status`` until
-   the status is terminal: ``completed``, ``failed`` or ``cancelled``.
-   ``completed`` returns media URLs in ``result.url``.
+1. POST ``https://apihub.agnes-ai.com/v1/videos`` with JSON body and
+   ``Authorization: Bearer <api-key>`` -> returns ``job_id``, ``video_id``.
+2. Poll ``GET https://apihub.agnes-ai.com/agnesapi?video_id=<VIDEO_ID>&model_name=agnes-video-2.5-flash``
+   until the status is terminal: ``completed``, ``failed`` or ``cancelled``.
+   ``completed`` returns media URL in ``url``.
 3. For image-to-video, include ``image_url`` in the generation request.
 
 Commercial-use rights depend on Agnes AI's terms; recorded per-asset rather
@@ -40,7 +40,7 @@ class AgnesVideoProvider(BaseVideoProvider):
         super().__init__(cfg or settings)
         self.api_key = (cfg.agnes_api_key if cfg else "") or ""
         self.base_url = (
-            (cfg.agnes_base_url if cfg else "https://platform.agnes-ai.com/api/v1")
+            (cfg.agnes_base_url if cfg else "https://apihub.agnes-ai.com/v1")
             .rstrip("/")
         )
         self.model = model or (cfg.video_model if cfg else None) or "agnes-video-2.5-flash"
@@ -65,24 +65,22 @@ class AgnesVideoProvider(BaseVideoProvider):
         if not self.api_key:
             raise ProviderUnavailableError("Agnes API key is not configured")
 
-        image_url: str | None = None
-        if request.image_path:
-            image_url = request.image_path
-
         model_path = request.model or self.model
+
         body: dict[str, Any] = {
+            "model": model_path,
             "prompt": request.prompt,
-            "duration": request.duration_seconds or 5,
+            "seconds": str(request.duration_seconds or 5),
+            "mode": "text",
+            "size": "720P",
+            "aspect_ratio": request.aspect_ratio or "16:9",
         }
-        if image_url:
-            body["image_url"] = image_url
-        if request.width and request.height:
-            body["resolution"] = f"{request.width}x{request.height}"
-        if request.aspect_ratio:
-            body["aspect_ratio"] = request.aspect_ratio
+
+        if request.image_path:
+            body["image_url"] = request.image_path
 
         client = self._client()
-        resp = client.post(f"/{model_path}", json=body)
+        resp = client.post("/v1/videos", json=body)
         if resp.status_code == 401:
             raise ProviderUnavailableError("Agnes API key is invalid")
         if resp.status_code == 402:
@@ -93,12 +91,15 @@ class AgnesVideoProvider(BaseVideoProvider):
         submit_data = resp.json()
 
         job_id = submit_data["job_id"]
-        status_url = submit_data.get("status_url", f"/jobs/{job_id}/status")
+        video_id = submit_data.get("video_id", job_id)
 
         # Poll until terminal
         client = self._client()
         for _ in range(120):  # up to ~10 minutes at 5s intervals
-            status_resp = client.get(status_url)
+            status_resp = client.get(
+                "/agnesapi",
+                params={"video_id": video_id, "model_name": model_path},
+            )
             status_resp.raise_for_status()
             status_data = status_resp.json()
             status = status_data.get("status")
@@ -112,14 +113,7 @@ class AgnesVideoProvider(BaseVideoProvider):
             raise ProviderError(f"Agnes video generation failed: {status}")
 
         # Extract video URL
-        video_url: str | None = None
-        video_data = status_data.get("video") or {}
-        if isinstance(video_data, dict):
-            video_url = video_data.get("url")
-        if not video_url:
-            urls = status_data.get("urls") or []
-            if isinstance(urls, list) and urls:
-                video_url = urls[0]
+        video_url: str | None = status_data.get("url")
         if not video_url:
             raise ProviderError("Agnes returned no video URL")
 
