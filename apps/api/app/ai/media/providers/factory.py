@@ -22,7 +22,9 @@ from app.ai.media.providers.tts.edge_tts import EdgeTTSProvider
 from app.ai.media.providers.tts.mock import MockTTSProvider
 from app.ai.media.providers.video.huggingface import HuggingFaceVideoProvider
 from app.ai.media.providers.video.higgsfield import HiggsfieldVideoProvider
+from app.ai.media.providers.video.krea import KreaVideoProvider
 from app.ai.media.providers.video.mock import MockVideoProvider
+from app.ai.media.providers.video.agnes import AgnesVideoProvider
 from app.config import settings
 
 MediaProviderFactory = Callable[[str, str | None], BaseMediaProvider]
@@ -81,6 +83,10 @@ def get_media_provider(media_type: str, name: str | None = None, cfg=None) -> Ba
             return HuggingFaceVideoProvider(cfg)
         if provider_name == "higgsfield":
             return HiggsfieldVideoProvider(cfg)
+        if provider_name == "krea":
+            return KreaVideoProvider(cfg)
+        if provider_name == "agnes":
+            return AgnesVideoProvider(cfg)
         raise ProviderUnavailableError(f"Unknown video provider: {provider_name}")
 
     raise ProviderUnavailableError(f"Unknown media type: {media_type}")

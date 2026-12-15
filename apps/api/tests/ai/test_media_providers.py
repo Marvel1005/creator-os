@@ -203,3 +203,14 @@ def test_higgsfield_unconfigured_without_key(monkeypatch):
     assert provider.is_configured() is False
     avail = provider.check_availability()
     assert avail.status == "unconfigured"
+
+
+# --- Agnes Video Generator (free LLM video generator, credential-gated) ---
+
+
+def test_agnes_unconfigured_without_key(monkeypatch):
+    monkeypatch.setattr(settings, "agnes_api_key", "")
+    provider = get_media_provider("video", "agnes", settings)
+    assert provider.is_configured() is False
+    avail = provider.check_availability()
+    assert avail.status == "unconfigured"

@@ -28,7 +28,7 @@ from typing import Any
 import httpx
 
 from app.ai.media.providers.video.base import BaseVideoProvider, VideoRequest, VideoResult
-from app.ai.media.providers.base import MediaProviderAvailability
+from app.ai.media.providers.base import MediaProviderAvailability, MediaProviderCapabilities
 from app.ai.exceptions import ProviderError, ProviderUnavailableError
 from app.config import settings
 
