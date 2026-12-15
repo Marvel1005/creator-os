@@ -1,3 +1,4 @@
+import ipaddress
 import time
 
 from fastapi import HTTPException, Request
@@ -6,6 +7,28 @@ from app.config import settings
 from app.errors import APIError
 from app.redis_client import get_redis
 from app.utils.jwt import decode_access_token
+
+
+def _is_trusted_proxy(client_host: str | None, trusted: list[str]) -> bool:
+    if not client_host or not trusted:
+        return False
+    try:
+        client_ip = ipaddress.ip_address(client_host)
+    except ValueError:
+        return False
+    for entry in trusted:
+        entry = entry.strip()
+        if not entry:
+            continue
+        try:
+            if "/" in entry:
+                if client_ip in ipaddress.ip_network(entry, strict=False):
+                    return True
+            elif client_ip == ipaddress.ip_address(entry):
+                return True
+        except ValueError:
+            continue
+    return False
 
 
 def _rate_limit_subject(request: Request) -> str:
@@ -17,10 +40,15 @@ def _rate_limit_subject(request: Request) -> str:
                 return f"user:{decode_access_token(token)}"
             except Exception:
                 pass
-    forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
-    if forwarded:
-        return f"ip:{forwarded}"
-    return f"ip:{request.client.host if request.client else 'unknown'}"
+    # Only trust X-Forwarded-For when the direct connection comes from a
+    # configured trusted proxy. Otherwise a client could spoof its IP (and
+    # evade rate limits) by forging the header.
+    direct = request.client.host if request.client else "unknown"
+    if _is_trusted_proxy(direct, settings.trusted_proxy_list()):
+        forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+        if forwarded:
+            return f"ip:{forwarded}"
+    return f"ip:{direct}"
 
 
 def enforce_rate_limit(request: Request) -> None:

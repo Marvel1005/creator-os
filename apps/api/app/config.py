@@ -58,9 +58,15 @@ class Settings(BaseSettings):
     worker_soft_time_limit: int = 150
     idempotency_window_seconds: int = 3600
     rate_limit_enabled: bool = True
-    rate_limit_fail_open: bool = True
+    # Rate-limit fail-open must be disabled by default in production: a missing
+    # Redis must block requests rather than silently bypass rate limits.
+    rate_limit_fail_open: bool = False
     rate_limit_per_minute: int = 60
     rate_limit_window_seconds: int = 60
+    # Proxies whose X-Forwarded-For client IP is trusted. When empty (default),
+    # X-Forwarded-For is never trusted and the direct client IP is used, which
+    # prevents IP spoofing through forged headers.
+    trusted_proxies: str = ""
     gemini_input_price_per_mtok: float = 1.5
     gemini_output_price_per_mtok: float = 7.5
     pricing_verified_at: str = "2026-12-10"
@@ -137,6 +143,9 @@ class Settings(BaseSettings):
 
     def fallback_provider_list(self) -> list[str]:
         return [p.strip().lower() for p in self.llm_fallback_providers.split(",") if p.strip()]
+
+    def trusted_proxy_list(self) -> list[str]:
+        return [p.strip() for p in self.trusted_proxies.split(",") if p.strip()]
 
     def validate_runtime(self) -> None:
         if self.app_env == "production" and (

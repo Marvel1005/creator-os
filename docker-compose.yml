@@ -53,6 +53,10 @@ services:
       DEFAULT_TIMEZONE: Asia/Kolkata
       MEDIA_STORAGE_PATH: /app/storage/media
       VIDEO_STORAGE_PATH: /app/storage/video
+      # Rate limiting is fail-closed by default; Redis outage blocks requests.
+      RATE_LIMIT_FAIL_OPEN: "false"
+      # Proxies whose X-Forwarded-For client IP is trusted (comma-separated CIDRs/IPs).
+      TRUSTED_PROXIES: ""
     mem_limit: 768m
     ports:
       - "127.0.0.1:8000:8000"
