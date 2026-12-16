@@ -173,3 +173,33 @@ def dispatch_video_render(
         _run_local_video_render, render_id, script_id, user_id, preset_name
     )
     return task_id
+
+
+def _run_local_animation_render(render_id: str, script_id: str, user_id: str, preset_name: str) -> None:
+    from app.ai.video import animation as animation_service
+    from app.database import SessionLocal
+
+    db = SessionLocal()
+    try:
+        animation_service.execute_animation_render(db, render_id, user_id, preset_name=preset_name)
+    except Exception:
+        raise
+    finally:
+        db.close()
+
+
+def dispatch_animation_render(
+    render_id: str, script_id: str, user_id: str, preset_name: str, cfg=settings
+) -> str:
+    """Dispatch background animation rendering via local thread pool or Celery."""
+    backend = (cfg.task_backend or "local").lower()
+    if backend == "celery":
+        # Celery task would need to be added to workers/tasks.py for full Celery support.
+        # For now, fall back to local execution.
+        pass
+
+    task_id = str(uuid.uuid4())
+    _get_local_executor(cfg.local_worker_threads).submit(
+        _run_local_animation_render, render_id, script_id, user_id, preset_name
+    )
+    return task_id

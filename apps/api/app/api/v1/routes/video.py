@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.ai.video import service as video_service
 from app.ai.video import approval_service as approval_service
+from app.ai.video import animation as animation_service
 from app.ai.video.schemas import CreateRenderRequest
 from app.auth.dependencies import get_current_user
 from app.database import get_db
@@ -13,7 +14,7 @@ from app.errors import ConflictError, NotFoundError
 from app.models.user import Workspace
 from app.models.video import VideoApproval
 from app.security.rate_limit import enforce_rate_limit
-from app.workers.dispatcher import dispatch_video_render
+from app.workers.dispatcher import dispatch_video_render, dispatch_animation_render
 
 router = APIRouter(prefix="/video", tags=["video"])
 
@@ -58,6 +59,38 @@ def start_render(
     )
     if not background and job["status"] == "queued":
         return video_service.execute_render(
+            db, job["id"], str(user.id), preset_name=job["preset"]
+        )
+    return job
+
+
+@router.post(
+    "/scripts/{script_id}/animate",
+    response_model=dict,
+    status_code=202,
+    dependencies=[Depends(enforce_rate_limit)],
+)
+def start_animation(
+    script_id: str,
+    req: CreateRenderRequest | None = None,
+    background: bool = Query(default=True),
+    user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Start a procedural animation render using Remotion + FFmpeg.
+
+    Reuses existing Edge-TTS audio, image assets, and subtitles.
+    No AI video models or paid API calls.
+    """
+    job = animation_service.create_animation_render_job(
+        db,
+        script_id,
+        str(user.id),
+        req or CreateRenderRequest(),
+        dispatcher=dispatch_animation_render if background else None,
+    )
+    if not background and job["status"] == "queued":
+        return animation_service.execute_animation_render(
             db, job["id"], str(user.id), preset_name=job["preset"]
         )
     return job

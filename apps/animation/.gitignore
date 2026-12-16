@@ -1,0 +1,9 @@
+node_modules/
+package-lock.json
+.package-lock.json
+test_renders/
+.remotion/
+.env.local
+dist/
+build/
+.DS_Store
