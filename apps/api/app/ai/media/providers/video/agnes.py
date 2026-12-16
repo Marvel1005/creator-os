@@ -7,10 +7,14 @@ and image-to-video models (e.g. agnes-video-2.5-flash).
 Workflow per the official docs:
 1. POST ``https://apihub.agnes-ai.com/v1/videos`` with JSON body and
    ``Authorization: Bearer <api-key>`` → returns ``job_id``, ``video_id``.
+   Request fields: ``model``, ``prompt``, ``seconds`` (int), ``mode``
+   (``"text"`` or ``"image"``), ``size`` (``"720P"``), ``aspect_ratio``.
+   For image-to-video, use ``mode="image"`` and ``first_frame=<image_url>``
+   (NOT ``image_url`` — that field is rejected).
 2. Poll ``GET https://apihub.agnes-ai.com/agnesapi?video_id=<VIDEO_ID>&model_name=agnes-video-2.5-flash``
    until the status is terminal: ``completed``, ``failed`` or ``cancelled``.
    ``completed`` returns media URL in ``url``.
-3. For image-to-video, include ``image_url`` in the generation request.
+3. For image-to-video, include ``first_frame`` in the generation request.
 
 Commercial-use rights depend on Agnes AI's terms; recorded per-asset rather
 than assumed.
@@ -65,21 +69,18 @@ class AgnesVideoProvider(BaseVideoProvider):
         if not self.api_key:
             raise ProviderUnavailableError("Agnes API key is not configured")
 
-        image_url: str | None = None
-        if request.image_path:
-            image_url = request.image_path
-
         model_path = request.model or self.model
+        is_image_to_video = bool(request.image_path)
         body: dict[str, Any] = {
             "model": model_path,
             "prompt": request.prompt,
             "seconds": int(request.duration_seconds or 5),
-            "mode": "text",
+            "mode": "image" if is_image_to_video else "text",
             "size": "720P",
             "aspect_ratio": request.aspect_ratio or "16:9",
         }
-        if image_url:
-            body["image_url"] = image_url
+        if is_image_to_video:
+            body["first_frame"] = request.image_path
 
         client = self._client()
         resp = client.post("/v1/videos", json=body)
