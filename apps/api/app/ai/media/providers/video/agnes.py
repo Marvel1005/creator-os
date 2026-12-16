@@ -6,7 +6,7 @@ and image-to-video models (e.g. agnes-video-2.5-flash).
 
 Workflow per the official docs:
 1. POST ``https://apihub.agnes-ai.com/v1/videos`` with JSON body and
-   ``Authorization: Bearer <api-key>`` -> returns ``job_id``, ``video_id``.
+   ``Authorization: Bearer <api-key>`` → returns ``job_id``, ``video_id``.
 2. Poll ``GET https://apihub.agnes-ai.com/agnesapi?video_id=<VIDEO_ID>&model_name=agnes-video-2.5-flash``
    until the status is terminal: ``completed``, ``failed`` or ``cancelled``.
    ``completed`` returns media URL in ``url``.
@@ -40,18 +40,18 @@ class AgnesVideoProvider(BaseVideoProvider):
         super().__init__(cfg or settings)
         self.api_key = (cfg.agnes_api_key if cfg else "") or ""
         self.base_url = (
-            (cfg.agnes_base_url if cfg else "https://apihub.agnes-ai.com/v1")
+            (cfg.agnes_base_url if cfg else "https://apihub.agnes-ai.com")
             .rstrip("/")
         )
         self.model = model or (cfg.video_model if cfg else None) or "agnes-video-2.5-flash"
-        self._client: httpx.Client | None = None
+        self._http_client: httpx.Client | None = None
 
     def is_configured(self) -> bool:
         return bool(self.api_key)
 
     def _client(self) -> httpx.Client:
-        if self._client is None:
-            self._client = httpx.Client(
+        if self._http_client is None:
+            self._http_client = httpx.Client(
                 base_url=self.base_url,
                 timeout=self.cfg.video_timeout_seconds,
                 headers={
@@ -59,25 +59,27 @@ class AgnesVideoProvider(BaseVideoProvider):
                     "Content-Type": "application/json",
                 },
             )
-        return self._client
+        return self._http_client
 
     def generate_video(self, request: VideoRequest) -> VideoResult:
         if not self.api_key:
             raise ProviderUnavailableError("Agnes API key is not configured")
 
-        model_path = request.model or self.model
+        image_url: str | None = None
+        if request.image_path:
+            image_url = request.image_path
 
+        model_path = request.model or self.model
         body: dict[str, Any] = {
             "model": model_path,
             "prompt": request.prompt,
-            "seconds": str(request.duration_seconds or 5),
+            "seconds": int(request.duration_seconds or 5),
             "mode": "text",
             "size": "720P",
             "aspect_ratio": request.aspect_ratio or "16:9",
         }
-
-        if request.image_path:
-            body["image_url"] = request.image_path
+        if image_url:
+            body["image_url"] = image_url
 
         client = self._client()
         resp = client.post("/v1/videos", json=body)
@@ -113,7 +115,14 @@ class AgnesVideoProvider(BaseVideoProvider):
             raise ProviderError(f"Agnes video generation failed: {status}")
 
         # Extract video URL
-        video_url: str | None = status_data.get("url")
+        video_url: str | None = None
+        video_data = status_data.get("video") or {}
+        if isinstance(video_data, dict):
+            video_url = video_data.get("url")
+        if not video_url:
+            urls = status_data.get("urls") or []
+            if isinstance(urls, list) and urls:
+                video_url = urls[0]
         if not video_url:
             raise ProviderError("Agnes returned no video URL")
 

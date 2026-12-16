@@ -4,7 +4,7 @@ Provider selection is configurable per media type:
 - TTS: TTS_PROVIDER (mock | edge_tts)
 - Image: IMAGE_PROVIDER (mock | pollinations)
 - Stock: STOCK_PROVIDER (mock | pexels)
-- Video: VIDEO_PROVIDER (mock | huggingface | higgsfield)
+- Video: VIDEO_PROVIDER (mock | huggingface | higgsfield | krea | agnes)
 
 Mock providers are deterministic and test-only; real adapters are opt-in and
 never silently substituted for one another.

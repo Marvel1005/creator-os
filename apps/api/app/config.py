@@ -142,7 +142,7 @@ class Settings(BaseSettings):
     krea_api_key: str = ""
     krea_base_url: str = "https://api.krea.ai"
     agnes_api_key: str = ""
-    agnes_base_url: str = "https://platform.agnes-ai.com/api/v1"
+    agnes_base_url: str = "https://apihub.agnes-ai.com"
     video_timeout_seconds: int = 300
     video_max_retries: int = 2
     allow_paid_video_providers: bool = False

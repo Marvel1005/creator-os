@@ -3,6 +3,17 @@
 from datetime import datetime, timezone
 from pathlib import Path
 
+from app.ai.media.providers.factory import get_media_provider_factory
+from app.ai.media.providers.video.mock import MockVideoProvider
+from app import main  # noqa: F401  ensure app is registered
+from app.ai.media.providers.factory import get_media_provider_factory
+from app.ai.media.providers.images.mock import MockImageProvider
+from app.ai.media.providers.stock.mock import MockStockProvider
+from app.ai.media.providers.tts.mock import MockTTSProvider
+from app.ai.media.providers.video.mock import MockVideoProvider
+from app.ai.exceptions import ProviderUnavailableError
+from app.config import settings
+from app.main import app
 from app.models.discovery import DiscoveredTopic, ResearchClaim, ResearchReport, ResearchSource
 from app.models.media import MediaAsset
 from app.models.studio import Script, StoryboardScene
@@ -82,7 +93,23 @@ def _seed_script_and_scene(db, workspace_id, niche_id):
     return str(script.id), str(scene.id)
 
 
-def test_media_providers_endpoint(client, db):
+def _factory():
+    providers = {
+        ("tts", "mock"): MockTTSProvider(cfg=settings, duration_seconds=5),
+        ("image", "mock"): MockImageProvider(cfg=settings, width=512, height=512),
+        ("stock", "mock"): MockStockProvider(cfg=settings),
+        ("video", "mock"): MockVideoProvider(cfg=settings, width=512, height=512, duration_seconds=5),
+    }
+
+    def factory(media_type: str, name: str | None, cfg):
+        # Accept any provider name for testing; always return mock providers
+        key = (media_type, "mock")
+        if key not in providers:
+            from app.ai.exceptions import ProviderUnavailableError
+            raise ProviderUnavailableError(f"No mock provider for {key}")
+        return providers[key]
+
+    return factory
     token = _register(client, "prov-api@example.com")
     ws = client.post(
         "/api/v1/workspaces", json={"name": "Prov WS"},
@@ -266,14 +293,20 @@ def test_scene_video_api(client, db):
     ).json()
     script_id, scene_id = _seed_script_and_scene(db, ws["id"], niche["id"])
 
-    resp = client.post(
-        f"/api/v1/media/scripts/{script_id}/scenes/{scene_id}/video",
-        json={"scene_id": scene_id, "prompt": "A friendly person introducing the topic"},
-        headers={"Authorization": f"Bearer {token}"},
-    )
-    assert resp.status_code == 200, resp.text
-    body = resp.json()
-    assert body["asset_type"] == "video"
-    assert body["status"] == "ready"
-    assert body["scene_id"] == scene_id
-    assert Path(body["storage_path"]).exists()
+    # Override provider factory with mock providers
+    factory = _factory()
+    app.dependency_overrides[get_media_provider_factory] = lambda: factory
+    try:
+        resp = client.post(
+            f"/api/v1/media/scripts/{script_id}/scenes/{scene_id}/video",
+            json={"scene_id": scene_id, "prompt": "A friendly person introducing the topic"},
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert resp.status_code == 200, resp.text
+        body = resp.json()
+        assert body["asset_type"] == "video"
+        assert body["status"] == "ready"
+        assert body["scene_id"] == scene_id
+        assert Path(body["storage_path"]).exists()
+    finally:
+        app.dependency_overrides.pop(get_media_provider_factory, None)
