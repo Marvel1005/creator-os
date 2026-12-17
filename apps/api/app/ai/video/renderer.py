@@ -61,6 +61,208 @@ QUALITY_MAP: dict[str, tuple[int, str]] = {
 }
 
 
+# --- Visual / pacing presets for short-form production -----------------------
+# Each preset defines motion, transition, caption styling and timing for a
+# content genre.  These are applied on top of the per-scene overrides so a
+# single render can mix styles if desired.
+#
+# Fields:
+#   motion_effect      - default clip motion (zoom_in | zoom_out | pan | static)
+#   transition         - default transition (fade | crossfade | cut)
+#   transition_duration- seconds
+#   scene_min_seconds  - minimum per-scene duration (prevents flicker)
+#   scene_max_seconds  - maximum per-scene duration (prevents drag)
+#   caption_font_size  - base caption font size (px at 1080p height)
+#   caption_position   - bottom | center | top  (safe-zone for vertical video)
+#   caption_color      - hex RRGGBB
+#   caption_bg         - hex RRGGBB background (or empty for none)
+#   hook_duration      - seconds for the 0-2s opening hook scene
+#   hook_font_size     - caption font size for the hook scene
+#   outro_duration     - seconds for the closing card (kept short)
+#   voice_volume       - narration level (0-2)
+#   music_volume       - background music level (0-1)
+#   sfx_enabled        - whether to insert scene-change SFX ticks
+VISUAL_PRESETS: dict[str, dict[str, Any]] = {
+    "brainrot": {
+        "motion_effect": "zoom_in",
+        "transition": "cut",
+        "transition_duration": 0.15,
+        "scene_min_seconds": 1.5,
+        "scene_max_seconds": 2.5,
+        "caption_font_size": 64,
+        "caption_position": "center",
+        "caption_color": "#FFFFFF",
+        "caption_bg": "#FF0000",
+        "hook_duration": 1.5,
+        "hook_font_size": 72,
+        "outro_duration": 1.0,
+        "voice_volume": 1.1,
+        "music_volume": 0.15,
+        "sfx_enabled": True,
+    },
+    "explainer": {
+        "motion_effect": "zoom_in",
+        "transition": "fade",
+        "transition_duration": 0.4,
+        "scene_min_seconds": 3.0,
+        "scene_max_seconds": 5.0,
+        "caption_font_size": 32,
+        "caption_position": "bottom",
+        "caption_color": "#FFFFFF",
+        "caption_bg": "#2C3E50",
+        "hook_duration": 2.0,
+        "hook_font_size": 40,
+        "outro_duration": 1.5,
+        "voice_volume": 1.0,
+        "music_volume": 0.2,
+        "sfx_enabled": False,
+    },
+    "tutorial": {
+        "motion_effect": "pan",
+        "transition": "fade",
+        "transition_duration": 0.5,
+        "scene_min_seconds": 4.0,
+        "scene_max_seconds": 6.0,
+        "caption_font_size": 28,
+        "caption_position": "bottom",
+        "caption_color": "#FFFFFF",
+        "caption_bg": "#1E8449",
+        "hook_duration": 2.5,
+        "hook_font_size": 36,
+        "outro_duration": 2.0,
+        "voice_volume": 1.0,
+        "music_volume": 0.15,
+        "sfx_enabled": False,
+    },
+    "story": {
+        "motion_effect": "zoom_out",
+        "transition": "fade",
+        "transition_duration": 0.6,
+        "scene_min_seconds": 4.0,
+        "scene_max_seconds": 7.0,
+        "caption_font_size": 30,
+        "caption_position": "center",
+        "caption_color": "#F5F5F0",
+        "caption_bg": "#8E44AD",
+        "hook_duration": 2.5,
+        "hook_font_size": 44,
+        "outro_duration": 2.0,
+        "voice_volume": 1.0,
+        "music_volume": 0.25,
+        "sfx_enabled": False,
+    },
+}
+
+
+def get_visual_preset(name: str) -> dict[str, Any]:
+    """Return a visual preset dict by name; fall back to explainer."""
+    return VISUAL_PRESETS.get(name, VISUAL_PRESETS["explainer"])
+
+
+# --- Safe-zone caption helpers -----------------------------------------------
+# Vertical video (9:16) has unsafe regions near the top (profile UI) and
+# bottom (caption/like/share buttons).  Safe-zone positions keep captions
+# readable across platforms.
+
+SAFE_ZONE_MARGIN_V = {
+    "bottom": 0.18,   # 18% from bottom on vertical video
+    "center": 0.50,   # middle of screen
+    "top": 0.15,      # 15% from top
+}
+
+
+def _ass_align(position: str) -> int:
+    """Map subtitle position to ASS alignment code."""
+    return {"bottom": 2, "center": 5, "top": 8}.get(position, 2)
+
+
+def _ass_margin_v(position: str, height: int) -> int:
+    """Return safe-zone vertical margin for ASS style."""
+    ratio = SAFE_ZONE_MARGIN_V.get(position, 0.18)
+    return max(24, int(height * ratio))
+
+
+# --- Hook scene builder ------------------------------------------------------
+def build_hook_scene(
+    *,
+    hook_text: str,
+    duration_seconds: float,
+    preset: RenderPreset,
+    font_size: int | None = None,
+    caption_color: str = "#FFFFFF",
+    caption_bg: str = "#FF0000",
+    position: str = "center",
+) -> dict[str, Any]:
+    """Build a hook clip dict for the 0-2s opening.
+
+    A hook scene is a full-screen color card with large, centered text that
+    grabs attention in the first two seconds.  It uses a solid color (no
+    external image required) so it works with zero assets.
+    """
+    return {
+        "kind": "hook",
+        "section_id": None,
+        "duration_seconds": max(0.5, float(duration_seconds)),
+        "visual_path": None,
+        "visual_mime": None,
+        "narration_text": "",
+        "overlay_text": "",
+        "card_text": hook_text.strip(),
+        "card_font_size": font_size,
+        "card_color": caption_color,
+        "card_bg": caption_bg,
+        "card_position": position,
+    }
+
+
+def _ass_card_style(
+    font_name: str,
+    font_size: int,
+    primary_color: str,
+    bg_color: str,
+    position: str,
+    width: int,
+    height: int,
+) -> str:
+    """Build an ASS style for hook cards with background box."""
+    ass_primary = _ass_color(primary_color)
+    ass_back = _ass_color(bg_color) if bg_color else "&H00000000"
+    align = _ass_align(position)
+    margin_v = _ass_margin_v(position, height)
+    scaled = max(14, int(font_size * (height / 1080.0)))
+    return (
+        f"Style: Hook,{font_name},{scaled},{ass_primary},&H000000FF,"
+        f"{ass_back},&H64000000,1,0,0,0,100,100,0,0,{align},"
+        f"32,32,{margin_v},1"
+    )
+
+
+def _ass_hook_event(
+    start: float,
+    end: float,
+    text: str,
+    font_name: str,
+    font_size: int,
+    primary_color: str,
+    bg_color: str,
+    position: str,
+    width: int,
+    height: int,
+) -> str:
+    st = _ass_timestamp(start)
+    et = _ass_timestamp(end)
+    margin_v = _ass_margin_v(position, height)
+    scaled = max(14, int(font_size * (height / 1080.0)))
+    ass_primary = _ass_color(primary_color)
+    ass_back = _ass_color(bg_color) if bg_color else "&H00000000"
+    escaped = _ass_text(text)
+    return (
+        f"Dialogue: 2,{st},{et},Hook,,0,0,0,"
+        f"{{\\bord4\\shad2\\1c{ass_primary}\\3c{ass_back}\\4c{ass_back}}}"
+        f"{escaped}"
+    )
+
+
 def parse_presets(csv: str | None) -> dict[str, RenderPreset]:
     """Parse `video_presets` csv into preset map; fall back to defaults."""
     presets: dict[str, RenderPreset] = dict(PRESETS)
@@ -183,8 +385,18 @@ def build_timeline(
     intro_duration: float = 2.5,
     outro_text: str | None = None,
     outro_duration: float = 2.5,
+    hook_text: str | None = None,
+    hook_duration: float = 2.0,
+    visual_preset: str | None = None,
 ) -> dict[str, Any]:
-    """Convert script sections + storyboard scenes into a synchronized timeline."""
+    """Convert script sections + storyboard scenes into a synchronized timeline.
+
+    If ``hook_text`` is provided, a hook clip is prepended as the 0-2s opening.
+    ``visual_preset`` selects per-genre defaults for motion, transition and
+    caption styling (see ``VISUAL_PRESETS``).
+    """
+    preset_cfg = get_visual_preset(visual_preset or "explainer")
+
     audio_by_section: dict[str, tuple[str, float]] = {}
     for sec in sections:
         sid = str(sec.get("section_id") or "")
@@ -193,13 +405,15 @@ def build_timeline(
             dur = probe_duration(ap) or float(sec.get("duration_seconds") or 0)
             audio_by_section[sid] = (str(ap), float(dur))
 
-    # Clone scenes and synchronize scene durations to section audio length.
+    # Clamp scene durations to preset min/max to prevent flicker or drag.
     ordered_scenes = [dict(sc) for sc in scenes]
     section_groups: dict[str, list[dict[str, Any]]] = {}
     for sc in ordered_scenes:
         sid = str(sc.get("section_id") or "")
         section_groups.setdefault(sid, []).append(sc)
-        sc["duration_seconds"] = max(2.0, float(sc.get("duration_seconds") or 5.0))
+        dur = float(sc.get("duration_seconds") or 5.0)
+        dur = max(preset_cfg["scene_min_seconds"], min(preset_cfg["scene_max_seconds"], dur))
+        sc["duration_seconds"] = dur
 
     if sync_to_audio:
         for sid, grp in section_groups.items():
@@ -213,9 +427,35 @@ def build_timeline(
             if total_planned < target_dur and total_planned > 0:
                 scale = target_dur / total_planned
                 for s in grp:
-                    s["duration_seconds"] = round(float(s["duration_seconds"]) * scale, 2)
+                    s["duration_seconds"] = round(
+                        max(preset_cfg["scene_min_seconds"],
+                            min(preset_cfg["scene_max_seconds"],
+                                float(s["duration_seconds"]) * scale)),
+                        2,
+                    )
 
     timeline_clips: list[dict[str, Any]] = []
+
+    # --- Hook scene (0-2s opening) -----------------------------------------
+    if hook_text and hook_text.strip():
+        timeline_clips.append(
+            {
+                "kind": "hook",
+                "section_id": None,
+                "duration_seconds": max(0.5, float(hook_duration)),
+                "visual_path": None,
+                "visual_mime": None,
+                "narration_text": "",
+                "overlay_text": "",
+                "card_text": hook_text.strip(),
+                "card_font_size": None,  # filled from preset at render time
+                "card_color": preset_cfg["caption_color"],
+                "card_bg": preset_cfg["caption_bg"],
+                "card_position": preset_cfg["caption_position"],
+                "_preset_font_size": preset_cfg["hook_font_size"],
+            }
+        )
+
     if intro_text and intro_text.strip():
         timeline_clips.append(
             {
@@ -242,6 +482,8 @@ def build_timeline(
                 "narration_text": (sc.get("narration_text") or "").strip(),
                 "overlay_text": (sc.get("overlay_text") or sc.get("on_screen_text") or "").strip(),
                 "card_text": "",
+                "motion_effect": sc.get("motion_effect") or preset_cfg["motion_effect"],
+                "transition": sc.get("transition") or transition,
             }
         )
 
@@ -298,6 +540,8 @@ def build_timeline(
         "audio_tracks": audio_tracks,
         "total_duration": round(cursor, 3),
         "xfade_duration": xfade_d,
+        "visual_preset": visual_preset or "explainer",
+        "preset_cfg": preset_cfg,
     }
 
 
@@ -332,14 +576,27 @@ def build_ass(
     primary_color: str = "#FFFFFF",
     position: str = "bottom",
     show_overlays: bool = True,
+    visual_preset: str | None = None,
 ) -> str:
-    """Build ASS subtitle + overlay + intro/outro card script."""
-    align = {"bottom": 2, "center": 5, "top": 8}.get(position, 2)
-    margin_v = max(24, int(height * 0.06))
-    scaled_size = max(14, int(font_size * (height / 1080.0)))
+    """Build ASS subtitle + overlay + hook/intro/outro card script.
+
+    ``visual_preset`` selects caption styling (font size, colors, safe-zone
+    position) from ``VISUAL_PRESETS`` when individual clip overrides are
+    absent.
+    """
+    preset_cfg = get_visual_preset(visual_preset or "explainer")
+
+    # Per-clip overrides take priority over preset defaults.
+    eff_font_size = font_size or preset_cfg["caption_font_size"]
+    eff_primary = primary_color or preset_cfg["caption_color"]
+    eff_position = position or preset_cfg["caption_position"]
+
+    align = _ass_align(eff_position)
+    margin_v = _ass_margin_v(eff_position, height)
+    scaled_size = max(14, int(eff_font_size * (height / 1080.0)))
     overlay_size = max(16, int(scaled_size * 1.05))
     card_size = max(22, int(scaled_size * 1.45))
-    ass_primary = _ass_color(primary_color)
+    ass_primary = _ass_color(eff_primary)
 
     header = "\n".join(
         [
@@ -354,11 +611,11 @@ def build_ass(
             "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, "
             "Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
             f"Style: Default,{font_name},{scaled_size},{ass_primary},&H000000FF,&H00000000,&H64000000,"
-            f"0,0,0,0,100,100,0,0,1,2,1,{align},32,32,{margin_v},1",
+            f"1,0,0,0,100,100,0,0,{align},32,32,{margin_v},1",
             f"Style: Overlay,{font_name},{overlay_size},&H00FFFFFF,&H000000FF,&H00000000,&H80000000,"
             f"1,0,0,0,100,100,0,0,3,2,0,8,32,32,{margin_v},1",
-            f"Style: Card,{font_name},{card_size},&H00FFFFFF,&H000000FF,&H00000000,&H80000000,"
-            f"1,0,0,0,100,100,0,0,1,3,1,5,48,48,32,1",
+            f"Style: Card,{font_name},{card_size},{ass_primary},&H000000FF,&H00000000,&H80000000,"
+            f"1,0,0,0,100,100,0,0,1,3,1,48,48,{margin_v},1",
             "",
             "[Events]",
             "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
@@ -369,11 +626,36 @@ def build_ass(
     for clip in clips:
         st = _ass_timestamp(float(clip.get("start_seconds") or 0.0))
         et = _ass_timestamp(float(clip.get("end_seconds") or 5.0))
+
+        # --- Hook card (styled opening) ------------------------------------
+        if clip.get("kind") == "hook" and clip.get("card_text"):
+            card_font = clip.get("_preset_font_size") or eff_font_size
+            card_scaled = max(14, int(card_font * (height / 1080.0)))
+            card_pos = clip.get("card_position") or eff_position
+            card_align = _ass_align(card_pos)
+            card_margin_v = _ass_margin_v(card_pos, height)
+            card_color = clip.get("card_color") or eff_primary
+            card_bg = clip.get("card_bg") or preset_cfg["caption_bg"]
+            ass_card_primary = _ass_color(card_color)
+            ass_card_back = _ass_color(card_bg) if card_bg else "&H00000000"
+            escaped = _ass_text(clip["card_text"])
+            events.append(
+                f"Dialogue: 2,{st},{et},Hook,,0,0,0,"
+                f"{{\\bord4\\shad2\\1c{ass_card_primary}\\3c{ass_card_back}\\4c{ass_card_back}}}"
+                f"{escaped}"
+            )
+            continue
+
+        # --- Intro / outro card -------------------------------------------
         if clip.get("card_text"):
             events.append(f"Dialogue: 2,{st},{et},Card,,0,0,0,,{_ass_text(clip['card_text'])}")
             continue
+
+        # --- Overlay text --------------------------------------------------
         if show_overlays and clip.get("overlay_text"):
             events.append(f"Dialogue: 1,{st},{et},Overlay,,0,0,0,,{_ass_text(clip['overlay_text'])}")
+
+        # --- Narration subtitles -------------------------------------------
         if subtitles_enabled and clip.get("narration_text"):
             events.append(f"Dialogue: 0,{st},{et},Default,,0,0,0,,{_ass_text(clip['narration_text'])}")
 
@@ -547,10 +829,14 @@ def render_video(
     voice_volume: float = 1.0,
     music_volume: float = 0.2,
     background_music: str | None = None,
+    sfx_paths: list[str] | None = None,
     intro_text: str | None = None,
     outro_text: str | None = None,
     intro_duration_seconds: float = 2.5,
     outro_duration_seconds: float = 2.5,
+    hook_text: str | None = None,
+    hook_duration: float = 2.0,
+    visual_preset: str | None = None,
     progress_cb: Callable[[int], None] | None = None,
     cancel_check: Callable[[], bool] | None = None,
 ) -> dict[str, Any]:
@@ -560,6 +846,13 @@ def render_video(
 
     ffmpeg = detect_ffmpeg()
     crf, enc_preset = QUALITY_MAP.get(quality, (settings.video_crf, settings.video_encoder_preset))
+
+    # Apply visual preset defaults for voice/music volumes when not overridden.
+    preset_cfg = get_visual_preset(visual_preset or "explainer")
+    if voice_volume == 1.0:
+        voice_volume = preset_cfg["voice_volume"]
+    if music_volume == 0.2:
+        music_volume = preset_cfg["music_volume"]
 
     effective_sections = sections if sections is not None else []
     if not effective_sections:
@@ -588,11 +881,15 @@ def render_video(
         intro_duration=intro_duration_seconds,
         outro_text=outro_text,
         outro_duration=outro_duration_seconds,
+        hook_text=hook_text,
+        hook_duration=hook_duration,
+        visual_preset=visual_preset,
     )
     clips_meta: list[dict[str, Any]] = timeline["clips"]
     audio_tracks: list[dict[str, Any]] = timeline["audio_tracks"]
     total_dur = max(1.0, float(timeline["total_duration"]))
     xfade_d = float(timeline["xfade_duration"])
+    timeline_visual_preset = timeline.get("visual_preset", "explainer")
 
     if progress_cb:
         progress_cb(10)
@@ -717,6 +1014,7 @@ def render_video(
                     primary_color=subtitle_color,
                     position=subtitle_position,
                     show_overlays=show_overlays,
+                    visual_preset=timeline_visual_preset,
                 )
                 ass_path = tmp_path / "subtitles.ass"
                 ass_path.write_text(ass_text, encoding="utf-8")
@@ -753,6 +1051,26 @@ def render_video(
             )
             audio_labels.append(lbl)
             next_idx += 1
+
+        # --- SFX (short sound effects at scene-change timestamps) ---------
+        sfx_enabled = preset_cfg.get("sfx_enabled", False)
+        if sfx_paths:
+            for sfx_idx, sfx_path in enumerate(sfx_paths):
+                if not Path(sfx_path).exists():
+                    continue
+                # SFX plays at the start of its corresponding scene.
+                sfx_start = sfx_idx * 2.5  # approximate scene spacing
+                if sfx_start >= total_dur:
+                    continue
+                audio_inputs += ["-i", str(sfx_path)]
+                delay_ms = max(0, int(round(sfx_start * 1000)))
+                lbl = f"[sfx{next_idx}]"
+                filter_parts.append(
+                    f"[{next_idx}:a]aresample=44100,aformat=channel_layouts=stereo,"
+                    f"volume=0.5,adelay={delay_ms}|{delay_ms}{lbl}"
+                )
+                audio_labels.append(lbl)
+                next_idx += 1
 
         if not audio_labels:
             audio_inputs += ["-f", "lavfi", "-t", f"{total_dur:.3f}", "-i", "anullsrc=r=44100:cl=stereo"]
