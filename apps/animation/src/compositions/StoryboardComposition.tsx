@@ -8,6 +8,8 @@ import React, { useMemo } from "react";
 import { BrainrotScene } from "../components/Scenes/BrainrotScene";
 import { StoryScene } from "../components/Scenes/StoryScene";
 import { ExplainerScene } from "../components/Scenes/ExplainerScene";
+import { RhymesScene } from "../components/Scenes/RhymesScene";
+import { CoupleScene } from "../components/Scenes/CoupleScene";
 import { Transition } from "../components/Transitions";
 import { getStyle, ContentStyle, ASPECT_PRESETS } from "../lib/styles";
 import {
@@ -16,6 +18,7 @@ import {
   PoseId,
   DEFAULT_CHARACTER,
 } from "../lib/characters";
+import { seriesRegistry, entryToCharacterDefinition } from "../lib/seriesMemory";
 
 export interface StoryboardSceneInput {
   scene_id: string;
@@ -39,7 +42,9 @@ export interface StoryboardInput {
   preset: "9:16" | "16:9" | "1:1";
   duration_seconds: number;
   fps: number;
-  character: CharacterDefinition;
+  series_id?: string;           // series for character/series memory
+  character_consistent_id?: string; // consistent character ID within series
+  character?: CharacterDefinition;
   scenes: StoryboardSceneInput[];
   subtitles: { start: number; end: number; text: string }[];
 }
@@ -85,7 +90,18 @@ export const StoryboardComposition: React.FC<StoryboardCompositionProps> = ({
     }
   }
 
-  const char = storyboard.character ?? DEFAULT_CHARACTER;
+  const char = (() => {
+    // Priority: explicit character > series memory > default
+    if (storyboard.character) return storyboard.character;
+    if (storyboard.series_id && storyboard.character_consistent_id) {
+      const series = seriesRegistry.getSeries(storyboard.series_id);
+      if (series) {
+        const entry = series.characters.get(storyboard.character_consistent_id);
+        if (entry) return entryToCharacterDefinition(entry);
+      }
+    }
+    return DEFAULT_CHARACTER;
+  })();
 
   return (
     <div
@@ -139,6 +155,28 @@ export const StoryboardComposition: React.FC<StoryboardCompositionProps> = ({
               currentTime={Math.max(0, currentTime - activeScene.start)}
               subtitles={storyboard.subtitles}
               diagram_text={activeScene.diagram_text}
+            />
+          ) : activeScene.style === "rhymes" ? (
+            <RhymesScene
+              character={char}
+              expression={activeScene.character_expression}
+              pose={activeScene.character_action}
+              overlay_text={activeScene.overlay_text}
+              image_path={activeScene.image_path}
+              duration={activeScene.duration_seconds}
+              currentTime={Math.max(0, currentTime - activeScene.start)}
+              subtitles={storyboard.subtitles}
+            />
+          ) : activeScene.style === "couple" ? (
+            <CoupleScene
+              character={char}
+              expression={activeScene.character_expression}
+              pose={activeScene.character_action}
+              overlay_text={activeScene.overlay_text}
+              image_path={activeScene.image_path}
+              duration={activeScene.duration_seconds}
+              currentTime={Math.max(0, currentTime - activeScene.start)}
+              subtitles={storyboard.subtitles}
             />
           ) : (
             <StoryScene
