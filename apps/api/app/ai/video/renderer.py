@@ -192,26 +192,30 @@ def build_hook_scene(
     caption_color: str = "#FFFFFF",
     caption_bg: str = "#FF0000",
     position: str = "center",
+    visual_path: str | None = None,
+    visual_mime: str | None = None,
 ) -> dict[str, Any]:
     """Build a hook clip dict for the 0-2s opening.
 
-    A hook scene is a full-screen color card with large, centered text that
-    grabs attention in the first two seconds.  It uses a solid color (no
-    external image required) so it works with zero assets.
+    A hook scene uses a full-screen visual with large, centered overlay text
+    that grabs attention in the first two seconds.  When ``visual_path`` is
+    provided, that image is used as the background; otherwise a solid color
+    card is rendered.
     """
     return {
         "kind": "hook",
         "section_id": None,
         "duration_seconds": max(0.5, float(duration_seconds)),
-        "visual_path": None,
-        "visual_mime": None,
+        "visual_path": visual_path,
+        "visual_mime": visual_mime,
         "narration_text": "",
-        "overlay_text": "",
-        "card_text": hook_text.strip(),
+        "overlay_text": hook_text.strip(),
+        "card_text": "",
         "card_font_size": font_size,
         "card_color": caption_color,
         "card_bg": caption_bg,
         "card_position": position,
+        "_preset_font_size": None,
     }
 
 
@@ -387,6 +391,8 @@ def build_timeline(
     outro_duration: float = 2.5,
     hook_text: str | None = None,
     hook_duration: float = 2.0,
+    hook_visual_path: str | None = None,
+    hook_visual_mime: str | None = None,
     visual_preset: str | None = None,
 ) -> dict[str, Any]:
     """Convert script sections + storyboard scenes into a synchronized timeline.
@@ -443,12 +449,12 @@ def build_timeline(
                 "kind": "hook",
                 "section_id": None,
                 "duration_seconds": max(0.5, float(hook_duration)),
-                "visual_path": None,
-                "visual_mime": None,
+                "visual_path": hook_visual_path,
+                "visual_mime": hook_visual_mime,
                 "narration_text": "",
-                "overlay_text": "",
-                "card_text": hook_text.strip(),
-                "card_font_size": None,  # filled from preset at render time
+                "overlay_text": hook_text.strip(),
+                "card_text": "",
+                "card_font_size": None,
                 "card_color": preset_cfg["caption_color"],
                 "card_bg": preset_cfg["caption_bg"],
                 "card_position": preset_cfg["caption_position"],
@@ -836,6 +842,8 @@ def render_video(
     outro_duration_seconds: float = 2.5,
     hook_text: str | None = None,
     hook_duration: float = 2.0,
+    hook_visual_path: str | None = None,
+    hook_visual_mime: str | None = None,
     visual_preset: str | None = None,
     progress_cb: Callable[[int], None] | None = None,
     cancel_check: Callable[[], bool] | None = None,
@@ -883,6 +891,8 @@ def render_video(
         outro_duration=outro_duration_seconds,
         hook_text=hook_text,
         hook_duration=hook_duration,
+        hook_visual_path=hook_visual_path,
+        hook_visual_mime=hook_visual_mime,
         visual_preset=visual_preset,
     )
     clips_meta: list[dict[str, Any]] = timeline["clips"]
@@ -1132,9 +1142,120 @@ def render_video(
 
     duration = probe_duration(output_path)
     size = output_path.stat().st_size
+
+    # --- QA checks -----------------------------------------------------------
+    qa_warnings: list[str] = []
+
+    # Audio silence check
+    is_silent, rms_db = check_audio_silent(output_path)
+    if is_silent:
+        qa_warnings.append(
+            f"Output audio appears silent (RMS={rms_db:.1f} dB). "
+            f"Narration may not be audible."
+        )
+
+    # Black frame check (only for longer videos where blank segments matter)
+    black_segments = check_black_frames(output_path, min_duration=0.3)
+    if black_segments:
+        total_black = sum(s["duration"] for s in black_segments)
+        qa_warnings.append(
+            f"Detected {len(black_segments)} black/near-black segment(s) "
+            f"totaling {total_black}s."
+        )
+
+    # Sync check
+    sync_warnings = verify_media_sync(clips_meta)
+    if sync_warnings:
+        qa_warnings.extend(sync_warnings)
+
+    if qa_warnings:
+        print(f"[QA WARNINGS] {output_path.name}:")
+        for w in qa_warnings:
+            print(f"  - {w}")
+
     return {
         "output_path": str(output_path),
         "duration_seconds": int(round(duration)) if duration else int(round(total_dur)),
         "file_size_bytes": size,
         "srt_preview": srt_text,
+        "qa_warnings": qa_warnings,
     }
+
+
+# --- QA helpers --------------------------------------------------------------
+
+def check_audio_silent(output_path: Path, threshold_db: float = -55.0) -> tuple[bool, float]:
+    """Check if output audio is silent. Returns (is_silent, rms_db)."""
+    r = subprocess.run(
+        [
+            detect_ffmpeg(), "-i", str(output_path),
+            "-af", "astats=metadata=1,ametadata=print:key=lavfi.astats.Overall.RMS_level",
+            "-f", "null", "-",
+        ],
+        capture_output=True, text=True,
+    )
+    rms_db: float | None = None
+    for line in r.stderr.splitlines():
+        if "RMS_level" in line:
+            try:
+                rms_db = float(line.split("=")[-1])
+            except ValueError:
+                pass
+    if rms_db is None:
+        return True, float("-inf")
+    return rms_db < threshold_db, rms_db
+
+
+def check_black_frames(
+    output_path: Path,
+    black_threshold: float = 0.98,
+    min_duration: float = 0.5,
+) -> list[dict[str, Any]]:
+    """Detect prolonged black/near-black frames in the output.
+
+    Returns a list of dicts with start/end/duration for each black segment.
+    """
+    r = subprocess.run(
+        [
+            detect_ffmpeg(), "-i", str(output_path),
+            "-vf",
+            f"blackdetect=d={min_duration}:pix_th={black_threshold}",
+            "-f", "null", "-",
+        ],
+        capture_output=True, text=True,
+    )
+    segments: list[dict[str, Any]] = []
+    cur: dict[str, Any] | None = None
+    for line in r.stderr.splitlines():
+        if "black_start:" in line:
+            parts = dict(p.split(":") for p in line.split() if ":" in p)
+            cur = {"start": float(parts.get("black_start", 0))}
+        elif "black_end:" in line and cur is not None:
+            parts = dict(p.split(":") for p in line.split() if ":" in p)
+            cur["end"] = float(parts.get("black_end", 0))
+            cur["duration"] = round(cur["end"] - cur["start"], 3)
+            segments.append(cur)
+            cur = None
+    return segments
+
+
+def verify_media_sync(clips: list[dict[str, Any]]) -> list[str]:
+    """Check for obvious sync problems in the timeline.
+
+    Returns a list of warning strings.
+    """
+    warnings: list[str] = []
+    prev_end = 0.0
+    for clip in clips:
+        start = float(clip.get("start_seconds", 0))
+        end = float(clip.get("end_seconds", start))
+        if start < prev_end - 0.01:
+            warnings.append(
+                f"Overlap at {start}s: clip starts before previous ends ({prev_end}s)"
+            )
+        if start > prev_end + 0.5:
+            warnings.append(
+                f"Gap at {prev_end}s-{start}s: {round(start - prev_end, 2)}s of silence"
+            )
+        prev_end = max(prev_end, end)
+    return warnings
