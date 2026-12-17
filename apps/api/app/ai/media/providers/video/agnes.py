@@ -7,20 +7,27 @@ and image-to-video models (e.g. agnes-video-2.5-flash).
 Workflow per the official docs:
 1. POST ``https://apihub.agnes-ai.com/v1/videos`` with JSON body and
    ``Authorization: Bearer <api-key>`` → returns ``job_id``, ``video_id``.
-   Request fields: ``model``, ``prompt``, ``seconds`` (int), ``mode``
-   (``"text"`` or ``"image"``), ``size`` (``"720P"``), ``aspect_ratio``.
-   For image-to-video, use ``mode="image"`` and ``first_frame=<image_url>``
-   (NOT ``image_url`` — that field is rejected).
+   Request fields: ``model``, ``prompt``, ``seconds`` (string ``"4"``–``"12"``),
+   ``mode`` (``"text"``, ``"keyframe"``, or ``"reference"``),
+   ``size`` (``"720P"``), ``aspect_ratio`` (text mode only).
+   For image-to-video, use ``mode="keyframe"`` and ``first_frame=<data_url>``
+   (base64 data URL of the reference image).
 2. Poll ``GET https://apihub.agnes-ai.com/agnesapi?video_id=<VIDEO_ID>&model_name=agnes-video-2.5-flash``
    until the status is terminal: ``completed``, ``failed`` or ``cancelled``.
-   ``completed`` returns media URL in ``url``.
+   ``completed`` returns media URL in ``url`` or ``metadata.url``.
 3. For image-to-video, include ``first_frame`` in the generation request.
+
+Agnes Video 2.5 Flash is currently free during a limited-time promotion
+($0 / second for 720P output). No paid calls are made without explicit
+authorization.
 
 Commercial-use rights depend on Agnes AI's terms; recorded per-asset rather
 than assumed.
 """
 
+import base64
 import hashlib
+import mimetypes
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -65,6 +72,25 @@ class AgnesVideoProvider(BaseVideoProvider):
             )
         return self._http_client
 
+    def _image_to_data_url(self, image_path: str) -> str:
+        """Convert a local image file to a base64 data URL for Agnes API.
+
+        Agnes requires first_frame to be a publicly accessible URL or a
+        base64-encoded image. Local file paths are not accessible to the
+        Agnes service, so we embed the image as a data URL.
+        """
+        p = Path(image_path)
+        if not p.exists():
+            raise ProviderError(f"Image file not found: {image_path}")
+
+        mime_type, _ = mimetypes.guess_type(str(p))
+        if not mime_type:
+            mime_type = "application/octet-stream"
+
+        data = p.read_bytes()
+        encoded = base64.b64encode(data).decode("ascii")
+        return f"data:{mime_type};base64,{encoded}"
+
     def generate_video(self, request: VideoRequest) -> VideoResult:
         if not self.api_key:
             raise ProviderUnavailableError("Agnes API key is not configured")
@@ -74,13 +100,16 @@ class AgnesVideoProvider(BaseVideoProvider):
         body: dict[str, Any] = {
             "model": model_path,
             "prompt": request.prompt,
-            "seconds": int(request.duration_seconds or 5),
-            "mode": "image" if is_image_to_video else "text",
+            "seconds": str(request.duration_seconds or 5),
+            "mode": "keyframe" if is_image_to_video else "text",
             "size": "720P",
-            "aspect_ratio": request.aspect_ratio or "16:9",
         }
+        # keyframe mode output follows the input image; aspect_ratio is rejected.
+        # Only set aspect_ratio for text mode.
+        if not is_image_to_video:
+            body["aspect_ratio"] = request.aspect_ratio or "16:9"
         if is_image_to_video:
-            body["first_frame"] = request.image_path
+            body["first_frame"] = self._image_to_data_url(request.image_path)
 
         client = self._client()
         resp = client.post("/v1/videos", json=body)
@@ -120,6 +149,11 @@ class AgnesVideoProvider(BaseVideoProvider):
         video_data = status_data.get("video") or {}
         if isinstance(video_data, dict):
             video_url = video_data.get("url")
+        if not video_url:
+            # Some responses place the URL under metadata.url
+            metadata = status_data.get("metadata") or {}
+            if isinstance(metadata, dict):
+                video_url = metadata.get("url")
         if not video_url:
             urls = status_data.get("urls") or []
             if isinstance(urls, list) and urls:
